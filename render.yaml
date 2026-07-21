@@ -1,0 +1,45 @@
+databases:
+  - name: namaa-db
+    databaseName: namaa
+    user: namaa
+    plan: free
+
+services:
+  - type: web
+    name: namaa-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: >-
+      sh -c "alembic upgrade head && python -m app.cli seed &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: namaa-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: BACKEND_CORS_ORIGINS
+        value: https://namaa-frontend.onrender.com
+      - key: UPLOAD_DIR
+        value: /app/storage/uploads
+      - key: ENVIRONMENT
+        value: production
+      - key: FIRST_ADMIN_EMAIL
+        value: admin@namaa.local
+      - key: FIRST_ADMIN_PASSWORD
+        generateValue: true
+      - key: FIRST_ADMIN_NAME
+        value: "مدير النظام"
+
+  - type: web
+    name: namaa-frontend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    dockerBuildArgs:
+      VITE_API_BASE_URL: https://namaa-backend.onrender.com/api
