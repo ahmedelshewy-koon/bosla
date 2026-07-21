@@ -1,0 +1,70 @@
+{
+  "upload": {
+    "title": "Upload Sales File", "dropzone": "Drag a file here or click to browse", "browse": "Choose file",
+    "accepted": "Supported: xlsx, xls, csv — max 50 MB",
+    "steps": { "file": "Select File", "sheet": "Select Sheet", "preview": "Preview", "mapping": "Map Columns", "quality": "Data Quality", "confirm": "Confirm Import" },
+    "selectSheet": "Select a sheet", "headerRow": "Detected header row", "changeHeaderRow": "Change header row",
+    "sourceColumn": "Source Column", "sampleValues": "Sample Values", "systemField": "System Field",
+    "confidence": "Confidence", "required": "Required", "optional": "Optional", "ignore": "Ignore",
+    "duplicateWarning": "More than one column maps to the same field", "duplicateFix": "Change one of the columns to a different field, or set the one you don't need to Ignore.", "saveTemplate": "Save mapping template", "templateName": "Template name",
+    "runValidation": "Run data-quality check", "confirmImport": "Confirm Import", "processing": "Processing...",
+    "duplicateTitle": "A previously imported file or data was detected",
+    "duplicateActions": { "cancel": "Cancel import", "replace": "Replace previous import", "merge": "Merge, skip duplicates", "force": "Import all data" },
+    "validationSummary": "Validation Summary", "totalRows": "Total Rows", "validRows": "Valid Rows", "issues": "Issues", "distinctOrders": "Orders", "success": "Imported successfully"
+  },
+  "incomplete": {
+    "title": "Incomplete Orders", "includeCancelled": "Include cancelled", "includeRefunded": "Include refunded",
+    "count": "Incomplete orders", "value": "Incomplete value", "pending": "Pending", "processing": "Processing",
+    "failed": "Failed", "unknown": "Unknown", "oldest": "Oldest order", "avgAge": "Average age",
+    "older24h": "Older than 24h", "older48h": "Older than 48h", "older7d": "Older than 7 days", "ageHours": "Age (hours)"
+  },
+  "dataQuality": {
+    "title": "Data Quality", "totalRows": "Total imported rows", "validRows": "Valid rows", "rowsWithIssues": "Rows with issues",
+    "critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "missingPct": "Missing-value %",
+    "duplicateOrders": "Duplicate orders", "invalidDates": "Invalid dates", "unknownStatus": "Unknown status",
+    "byField": "Issues by field", "bySeverity": "Issues by severity", "byFile": "Issues by file",
+    "markResolved": "Mark resolved", "resolutionNote": "Resolution note", "currentValue": "Current value", "description": "Description", "rowNumber": "Row"
+  },
+  "customers": {
+    "title": "Customers",
+    "segments": { "all": "All Customers", "new": "New", "returning": "Returning", "active": "Active", "inactive": "Inactive" },
+    "rankings": { "top_spending": "Top spending", "most_orders": "Most orders", "most_active": "Most active" },
+    "orders": "Orders", "purchases": "Total Purchases", "avgOrder": "Avg Order", "profit": "Total Profit",
+    "firstPurchase": "First Purchase", "lastPurchase": "Last Purchase", "segment": "Segment", "avgDaysBetween": "Avg days between purchases"
+  },
+  "vendors": { "title": "Vendors", "salesShare": "Sales share", "completionRate": "Completion rate", "productCount": "Products" },
+  "products": { "title": "Products", "avgPrice": "Avg Selling Price", "salesShare": "Sales share" },
+  "suggestions": {
+    "title": "Promotion Suggestions", "subtitle": "Products the system suggests running an offer on, based on sales performance",
+    "includeHandled": "Show handled too", "total": "Total suggestions", "declining": "Declining sales",
+    "opportunity": "Growth opportunity", "topSeller": "Top seller", "vsPrevious": "vs previous period",
+    "currentPrice": "Current Price", "suggestedPrice": "Suggested Offer Price", "discount": "Discount", "marginAfterDiscount": "Margin After Discount",
+    "reasons": "Suggested because", "noPreviousPeriod": "Set a date range to see trend comparisons",
+    "markApplied": "Mark applied", "dismiss": "Dismiss", "undo": "Undo",
+    "statusApplied": "Offer applied", "statusDismissed": "Hidden", "actionSaved": "Action saved",
+    "empty": "No matching suggestions right now"
+  },
+  "payments": { "title": "Payment Methods", "byMethod": "By Method", "byType": "By Type", "byBrand": "By Brand", "missingCount": "Missing" },
+  "countries": {
+    "title": "Purchasing by Country",
+    "subtitle": "Per-country purchasing statistics inferred from the calling code in each customer's mobile number.",
+    "country": "Country", "countryCount": "Countries", "customers": "Customers", "orders": "Orders",
+    "salesShare": "Sales share by country", "topBySales": "Top countries by sales",
+    "byCountry": "Breakdown by country", "profitMargin": "Profit margin"
+  },
+  "imports": {
+    "title": "Import History", "fileName": "File Name", "fileSize": "Size", "sheet": "Sheet", "importDate": "Import Date",
+    "rows": "Rows", "validRows": "Valid Rows", "issues": "Issues", "orders": "Orders", "sales": "Sales", "status": "Status",
+    "duplicateDecision": "Duplicate Decision", "reprocess": "Reprocess", "restore": "Restore"
+  },
+  "reports": {
+    "title": "Reports", "dashboard": "Dashboard Report", "orders": "Orders Report", "customers": "Customer Report",
+    "vendors": "Vendor Report", "products": "Product Report", "payments": "Payment Report",
+    "incomplete": "Incomplete-orders Report", "quality": "Data-quality Report"
+  },
+  "settings": {
+    "title": "Settings", "currency": "Currency", "timezone": "Timezone", "statusMapping": "Order Status Mapping",
+    "mappingTemplates": "Column Mapping Templates", "originalValue": "Original Value", "normalizedStatus": "Normalized Status", "addMapping": "Add Mapping"
+  },
+  "login": { "title": "Sign in to Bawsala", "email": "Email", "password": "Password", "submit": "Sign in", "error": "Invalid email or password" }
+}

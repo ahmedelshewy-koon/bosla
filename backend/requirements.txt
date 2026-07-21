@@ -1,0 +1,35 @@
+# --- Web framework ---
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.17
+
+# --- Data & DB ---
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+pydantic==2.10.3
+pydantic-settings==2.6.1
+
+# --- Excel / data processing ---
+pandas==2.2.3
+openpyxl==3.1.5
+xlsxwriter==3.2.0
+python-dateutil==2.9.0.post0
+
+# --- PDF (Arabic RTL) ---
+reportlab==4.2.5
+arabic-reshaper==3.0.0
+python-bidi==0.6.3
+
+# --- Security ---
+passlib[bcrypt]==1.7.4
+bcrypt==4.2.1
+pyjwt==2.10.1
+
+# --- Utilities ---
+python-slugify==8.0.4
+email-validator==2.2.0
+
+# --- Testing ---
+pytest==8.3.4
+httpx==0.28.1

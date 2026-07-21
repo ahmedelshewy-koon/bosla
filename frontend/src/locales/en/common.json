@@ -1,0 +1,31 @@
+{
+  "app": { "name": "Bawsala", "nameLatin": "Bawsala", "tagline": "Smart sales & customer analytics platform" },
+  "nav": {
+    "dashboard": "Sales Dashboard", "upload": "Upload Sales File", "orders": "Orders",
+    "analytics": "Analytics",
+    "customers": "Customers", "vendors": "Vendors", "products": "Products",
+    "payments": "Payment Methods", "countries": "Countries", "incomplete": "Incomplete Orders",
+    "suggestions": "Promotion Suggestions",
+    "dataQuality": "Data Quality", "imports": "Import History", "reports": "Reports", "settings": "Settings"
+  },
+  "actions": {
+    "filters": "Filters", "apply": "Apply Filters", "reset": "Clear All Filters", "removeFilter": "Remove filter",
+    "export": "Export", "exportExcel": "Export Excel", "exportPdf": "Export PDF", "search": "Search",
+    "save": "Save", "cancel": "Cancel", "confirm": "Confirm", "delete": "Delete", "edit": "Edit",
+    "view": "View", "next": "Next", "previous": "Previous", "retry": "Retry", "close": "Close",
+    "openDetails": "Open details", "logout": "Logout", "login": "Login"
+  },
+  "states": {
+    "loading": "Loading...", "noData": "No data available. Upload a sales file to start analyzing.",
+    "noFilterResults": "No results match the selected filters.",
+    "networkError": "Could not reach the server. Check your connection and retry.",
+    "notAvailable": "N/A", "noTime": "Time unavailable", "new": "New", "empty": "No content"
+  },
+  "theme": { "light": "Light", "dark": "Dark" },
+  "currency": "SAR",
+  "common": {
+    "total": "Total", "count": "Count", "share": "Share", "all": "All", "from": "From", "to": "To",
+    "page": "Page", "of": "of", "results": "results", "yes": "Yes", "no": "No",
+    "viewAll": "Details"
+  }
+}

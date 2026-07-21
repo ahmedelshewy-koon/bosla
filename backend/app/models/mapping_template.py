@@ -1,0 +1,21 @@
+from __future__ import annotations
+
+from sqlalchemy import ForeignKey, String
+from app.database.types import JSONType
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.session import Base
+from app.models.mixins import TimestampMixin
+
+
+class MappingTemplate(Base, TimestampMixin):
+    """Reusable column-mapping template for files with the same structure (section 10)."""
+
+    __tablename__ = "mapping_templates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    column_mapping: Mapped[dict] = mapped_column(JSONType, nullable=False)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

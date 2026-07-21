@@ -1,0 +1,33 @@
+{
+  "status": {
+    "COMPLETED": "Completed", "PENDING": "Pending", "PROCESSING": "Processing",
+    "FAILED": "Failed", "CANCELLED": "Cancelled", "REFUNDED": "Refunded", "UNKNOWN": "Unknown"
+  },
+  "severity": { "CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low" },
+  "suggestionReason": {
+    "declining_sales": "Declining sales",
+    "high_margin_low_volume": "High margin, low volume",
+    "top_seller_momentum": "Top seller"
+  },
+  "fields": {
+    "created_at": "Order Date", "order_number": "Order Number", "order_status": "Order Status",
+    "user_name": "User Name", "vendor_name": "Vendor", "product_name": "Product",
+    "payment_method": "Payment Method", "payment_type": "Payment Type", "payment_brand": "Payment Brand",
+    "total": "Order Total", "reference_number": "Reference No.", "customer_name": "Customer",
+    "mobile": "Mobile", "unit_price": "Unit Price", "cost_price": "Cost Price", "qty": "Quantity",
+    "profit": "Profit", "cost_sold": "Cost of Sales"
+  },
+  "order": {
+    "orderNumber": "Order No.", "referenceNumber": "Reference No.", "date": "Date", "age": "Age",
+    "customer": "Customer", "mobile": "Mobile", "vendors": "Vendors", "products": "Products",
+    "itemCount": "Items", "quantity": "Qty", "total": "Total", "cost": "Cost", "profit": "Profit",
+    "statusOriginal": "Original Status", "statusNormalized": "Normalized Status",
+    "paymentMethod": "Payment Method", "paymentType": "Payment Type", "paymentBrand": "Payment Brand",
+    "sourceFile": "Source File", "sheet": "Sheet", "excelRow": "Excel Row", "missingData": "Missing Data",
+    "calculationMethod": "Calculation Method", "sourceRows": "Source Rows", "items": "Order Items", "rawValues": "Raw Values"
+  },
+  "calc": {
+    "original": "Original", "calculated": "Calculated", "missing": "Missing", "points": "Paid with loyalty points",
+    "line_totals": "Sum of line items", "order_level": "Order-level total", "needs_review": "Needs review"
+  }
+}

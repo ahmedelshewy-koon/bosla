@@ -1,0 +1,35 @@
+{
+  "title": "Sales Dashboard",
+  "kpi": {
+    "totalSales": "Total Sales", "distinctOrders": "Orders", "averageOrderValue": "Avg Order Value",
+    "totalProfit": "Total Profit", "profitMargin": "Profit Margin", "distinctCustomers": "Customers",
+    "newCustomers": "New Customers", "returningCustomers": "Returning Customers",
+    "completedRate": "Completion Rate", "incompleteRate": "Incomplete Rate", "cancellationRate": "Cancellation Rate",
+    "issueCount": "Data-quality Issues", "incompleteValue": "Incomplete Orders Value",
+    "totalQuantity": "Total Quantity", "totalCost": "Total Cost"
+  },
+  "revenueRule": { "completedOnly": "Completed only", "all": "All statuses" },
+  "rankBy": { "bySpending": "By spending", "byOrders": "By orders" },
+  "sections": {
+    "salesTrend": "Sales Trend", "salesByVendor": "Sales by Vendor", "salesByProduct": "Sales by Product", "salesByBrand": "Sales by Payment Brand",
+    "topProducts": "Top Products", "topCustomers": "Top Customers", "statusSummary": "Order Status Summary",
+    "incompleteAlerts": "Incomplete-order Alerts", "qualityWarnings": "Data-quality Warnings",
+    "recentOrders": "Recent Orders", "insights": "Insights & Opportunities",
+    "profitTrend": "Profit Trend", "customerGrowth": "Customer Growth"
+  },
+  "grouping": { "hourly": "Hour", "daily": "Day", "weekly": "Week", "monthly": "Month", "yearly": "Year" },
+  "comparison": { "vsPrevious": "vs previous period", "growth": "Growth" },
+  "overview": {
+    "title": "Performance Overview",
+    "subtitle": "A comprehensive summary of your store's performance for the selected period",
+    "vsPrevious": "vs previous period",
+    "summaryTitle": "Performance Summary",
+    "salesGrowth": "Sales growth",
+    "ordersGrowth": "Orders growth",
+    "customersGrowth": "Customers growth",
+    "profitGrowth": "Profit growth",
+    "insightPositive": "Excellent performance — most key metrics are trending up",
+    "insightNegative": "Some metrics need attention — a decline vs the previous period",
+    "insightNeutral": "Stable performance — metrics are balanced vs the previous period"
+  }
+}

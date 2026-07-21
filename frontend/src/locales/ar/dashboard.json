@@ -1,0 +1,64 @@
+{
+  "title": "لوحة المبيعات",
+  "kpi": {
+    "totalSales": "إجمالي المبيعات",
+    "distinctOrders": "عدد الطلبات",
+    "averageOrderValue": "متوسط قيمة الطلب",
+    "totalProfit": "إجمالي الربح",
+    "profitMargin": "هامش الربح",
+    "distinctCustomers": "عدد العملاء",
+    "newCustomers": "عملاء جدد",
+    "returningCustomers": "عملاء عائدون",
+    "completedRate": "نسبة اكتمال الطلبات",
+    "incompleteRate": "نسبة الطلبات غير المكتملة",
+    "cancellationRate": "نسبة الإلغاء",
+    "issueCount": "مشكلات جودة البيانات",
+    "incompleteValue": "قيمة الطلبات غير المكتملة",
+    "totalQuantity": "إجمالي الكمية",
+    "totalCost": "إجمالي التكلفة"
+  },
+  "revenueRule": {
+    "completedOnly": "المبيعات المكتملة فقط",
+    "all": "جميع الحالات"
+  },
+  "rankBy": {
+    "bySpending": "حسب الإنفاق",
+    "byOrders": "حسب الطلبات"
+  },
+  "sections": {
+    "salesTrend": "اتجاه المبيعات",
+    "salesByVendor": "المبيعات حسب المورد",
+    "salesByProduct": "المبيعات حسب المنتج",
+    "salesByBrand": "المبيعات حسب علامة الدفع",
+    "topProducts": "أفضل المنتجات",
+    "topCustomers": "أفضل العملاء",
+    "statusSummary": "ملخص حالات الطلبات",
+    "incompleteAlerts": "تنبيهات الطلبات غير المكتملة",
+    "qualityWarnings": "تحذيرات جودة البيانات",
+    "recentOrders": "أحدث الطلبات",
+    "insights": "رؤى وفرص",
+    "profitTrend": "اتجاه الربح",
+    "customerGrowth": "نمو العملاء"
+  },
+  "grouping": {
+    "hourly": "ساعة",
+    "daily": "يوم",
+    "weekly": "أسبوع",
+    "monthly": "شهر",
+    "yearly": "سنة"
+  },
+  "comparison": { "vsPrevious": "مقارنة بالفترة السابقة", "growth": "النمو" },
+  "overview": {
+    "title": "نظرة عامة على الأداء",
+    "subtitle": "ملخص شامل لأداء المتجر خلال الفترة المحددة",
+    "vsPrevious": "عن الفترة السابقة",
+    "summaryTitle": "ملخص الأداء",
+    "salesGrowth": "نمو المبيعات",
+    "ordersGrowth": "نمو الطلبات",
+    "customersGrowth": "نمو العملاء",
+    "profitGrowth": "نمو الربح",
+    "insightPositive": "أداء ممتاز — معظم المؤشرات الرئيسية تظهر تحسناً إيجابياً",
+    "insightNegative": "تحتاج بعض المؤشرات إلى المتابعة — هناك تراجع مقارنة بالفترة السابقة",
+    "insightNeutral": "أداء مستقر — المؤشرات متوازنة مقارنة بالفترة السابقة"
+  }
+}

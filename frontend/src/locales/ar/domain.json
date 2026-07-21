@@ -1,0 +1,79 @@
+{
+  "status": {
+    "COMPLETED": "مكتمل",
+    "PENDING": "قيد الانتظار",
+    "PROCESSING": "قيد التنفيذ",
+    "FAILED": "فشل",
+    "CANCELLED": "ملغي",
+    "REFUNDED": "مسترجع",
+    "UNKNOWN": "غير معروف"
+  },
+  "severity": {
+    "CRITICAL": "حرجة",
+    "HIGH": "عالية",
+    "MEDIUM": "متوسطة",
+    "LOW": "منخفضة"
+  },
+  "suggestionReason": {
+    "declining_sales": "مبيعات متراجعة",
+    "high_margin_low_volume": "هامش مرتفع، مبيعات منخفضة",
+    "top_seller_momentum": "أفضل مبيعًا"
+  },
+  "fields": {
+    "created_at": "تاريخ الطلب",
+    "order_number": "رقم الطلب",
+    "order_status": "حالة الطلب",
+    "user_name": "اسم المستخدم",
+    "vendor_name": "اسم المورد",
+    "product_name": "اسم المنتج",
+    "payment_method": "طريقة الدفع",
+    "payment_type": "نوع الدفع",
+    "payment_brand": "علامة الدفع",
+    "total": "إجمالي الطلب",
+    "reference_number": "الرقم المرجعي",
+    "customer_name": "اسم العميل",
+    "mobile": "رقم الجوال",
+    "unit_price": "سعر الوحدة",
+    "cost_price": "سعر التكلفة",
+    "qty": "الكمية",
+    "profit": "الربح",
+    "cost_sold": "تكلفة المبيعات"
+  },
+  "order": {
+    "orderNumber": "رقم الطلب",
+    "referenceNumber": "الرقم المرجعي",
+    "date": "تاريخ الطلب",
+    "age": "عمر الطلب",
+    "customer": "اسم العميل",
+    "mobile": "رقم الجوال",
+    "vendors": "الموردون",
+    "products": "المنتجات",
+    "itemCount": "عدد العناصر",
+    "quantity": "الكمية",
+    "total": "إجمالي الطلب",
+    "cost": "التكلفة",
+    "profit": "الربح",
+    "statusOriginal": "الحالة الأصلية",
+    "statusNormalized": "الحالة المصنفة",
+    "paymentMethod": "طريقة الدفع",
+    "paymentType": "نوع الدفع",
+    "paymentBrand": "علامة الدفع",
+    "sourceFile": "اسم الملف",
+    "sheet": "ورقة العمل",
+    "excelRow": "رقم صف Excel",
+    "missingData": "البيانات الناقصة",
+    "calculationMethod": "طريقة الحساب",
+    "sourceRows": "الصفوف المصدرية",
+    "items": "عناصر الطلب",
+    "rawValues": "القيم الأصلية"
+  },
+  "calc": {
+    "original": "أصلي",
+    "calculated": "محسوب",
+    "missing": "غير متوفر",
+    "points": "مدفوع بنقاط الولاء",
+    "line_totals": "مجموع البنود",
+    "order_level": "إجمالي على مستوى الطلب",
+    "needs_review": "يحتاج مراجعة"
+  }
+}

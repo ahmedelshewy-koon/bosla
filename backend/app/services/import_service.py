@@ -1,0 +1,451 @@
+"""Import orchestration: storage, preview, mapping, validation, persistence.
+
+The backend is the single source of truth (section 46): parsing, validation,
+aggregation, customer classification and analytics all happen here.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import UploadFile
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.constants import (
+    DEFAULT_STATUS_MAP,
+    DuplicateAction,
+    ImportStatus,
+    OrderStatus,
+)
+from app.core.exceptions import ImportError_, NotFoundError, ValidationAppError
+from app.models.audit_log import AuditLog
+from app.models.customer import Customer
+from app.models.data_quality import DataQualityIssue
+from app.models.imports import Import
+from app.models.order import Order
+from app.models.order_item import OrderItem
+from app.models.source_row import SourceRow
+from app.models.status_mapping import StatusMapping
+from app.services import excel_parser, fingerprint
+from app.services.column_mapper import suggest_mapping, validate_manual_mapping
+from app.services.processing_pipeline import ProcessingResult, run_pipeline
+
+ALLOWED_EXT = {"xlsx", "xls", "csv"}
+ALLOWED_MIME = {
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "text/csv",
+    "application/csv",
+    "application/octet-stream",  # browsers often send this for xlsx
+    "text/plain",
+}
+
+
+# --------------------------------------------------------------------------- #
+# Storage helpers (path-traversal safe)
+# --------------------------------------------------------------------------- #
+def _upload_dir() -> Path:
+    d = Path(settings.UPLOAD_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _safe_stored_name(original: str) -> str:
+    ext = Path(original).suffix.lower().lstrip(".")
+    if ext not in ALLOWED_EXT:
+        ext = "bin"
+    return f"{uuid.uuid4().hex}.{ext}"
+
+
+def stored_path(stored_filename: str) -> Path:
+    # Reject any attempt at path traversal.
+    name = os.path.basename(stored_filename)
+    return _upload_dir() / name
+
+
+# --------------------------------------------------------------------------- #
+# Upload + validation
+# --------------------------------------------------------------------------- #
+def save_upload(db: Session, file: UploadFile, user_id: int | None) -> tuple[Import, Import | None]:
+    ext = Path(file.filename or "").suffix.lower().lstrip(".")
+    if ext not in ALLOWED_EXT:
+        raise ValidationAppError(
+            "نوع الملف غير مدعوم. الأنواع المسموحة: xlsx و xls و csv.",
+            "Unsupported file type.", code="IMPORT_BAD_EXTENSION",
+        )
+    if file.content_type and file.content_type not in ALLOWED_MIME:
+        # Warn-only: extension already validated; some browsers mislabel MIME.
+        pass
+
+    stored = _safe_stored_name(file.filename or "upload")
+    dest = stored_path(stored)
+
+    size = 0
+    with open(dest, "wb") as out:
+        while True:
+            chunk = file.file.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > settings.max_upload_size_bytes:
+                out.close()
+                dest.unlink(missing_ok=True)
+                raise ValidationAppError(
+                    f"حجم الملف يتجاوز الحد الأقصى ({settings.MAX_UPLOAD_SIZE_MB} ميجابايت).",
+                    "File too large.", code="IMPORT_TOO_LARGE",
+                )
+            out.write(chunk)
+
+    file_hash_value = fingerprint.file_hash(str(dest))
+    imp = Import(
+        original_filename=file.filename or stored,
+        stored_filename=stored,
+        file_hash=file_hash_value,
+        file_size=size,
+        file_type=ext,
+        status=ImportStatus.UPLOADED.value,
+        created_by=user_id,
+    )
+    db.add(imp)
+    db.flush()
+
+    # Clear earlier unfinished attempts at the same file so drafts don't pile up.
+    superseded = _supersede_stale_drafts(db, file_hash_value, user_id, keep_id=imp.id)
+
+    duplicate = fingerprint.find_duplicate(db, file_hash_value, exclude_id=imp.id)
+    _audit(db, user_id, "import.upload", "import", imp.id,
+           {"filename": imp.original_filename, "size": size,
+            "duplicate_of": duplicate.id if duplicate else None,
+            "superseded_drafts": superseded})
+    db.commit()
+    return imp, duplicate
+
+
+def get_import(db: Session, import_id: int) -> Import:
+    imp = db.get(Import, import_id)
+    if not imp or imp.deleted_at is not None:
+        raise NotFoundError("لم يتم العثور على عملية الاستيراد.", "Import not found.")
+    return imp
+
+
+def list_sheets(db: Session, import_id: int) -> list[dict]:
+    imp = get_import(db, import_id)
+    path = stored_path(imp.stored_filename)
+    if not path.exists():
+        raise NotFoundError("ملف الاستيراد غير موجود على الخادم.", "Stored file missing.")
+    sheets = excel_parser.list_sheets(str(path), imp.original_filename)
+    return [{"name": s.name, "rows": s.n_rows, "cols": s.n_cols} for s in sheets]
+
+
+def preview(db: Session, import_id: int, sheet_name: str | None, header_row: int | None, limit: int = 50) -> dict:
+    imp = get_import(db, import_id)
+    path = stored_path(imp.stored_filename)
+    data = excel_parser.preview_sheet(str(path), imp.original_filename, sheet_name, header_row, limit)
+    suggestion = suggest_mapping(data["headers"], data["samples"])
+    imp.sheet_name = data["sheet_name"]
+    imp.header_row = data["header_row_excel"]
+    imp.status = ImportStatus.PREVIEWED.value
+    db.commit()
+    return {
+        **data,
+        "mapping": {
+            "suggestions": [dataclasses.asdict(s) for s in suggestion.suggestions],
+            "duplicates": suggestion.duplicates,
+            "missing_required": suggestion.missing_required,
+        },
+    }
+
+
+def set_mapping(
+    db: Session, import_id: int, mapping: dict[str, str],
+    sheet_name: str | None, header_row: int | None, settings_json: dict | None,
+) -> dict:
+    imp = get_import(db, import_id)
+    result = validate_manual_mapping(mapping)
+    if result.duplicates:
+        raise ValidationAppError(
+            "يوجد أكثر من عمود مرتبط بنفس الحقل.",
+            "Duplicate mapping detected.", code="IMPORT_DUPLICATE_MAPPING",
+            details={"duplicates": result.duplicates},
+        )
+    if result.missing_required:
+        raise ValidationAppError(
+            "بعض الأعمدة المطلوبة غير مرتبطة: " + "، ".join(result.missing_required),
+            "Required columns are not mapped.", code="IMPORT_MISSING_REQUIRED",
+            details={"missing_required": result.missing_required},
+        )
+    imp.mapping_json = mapping
+    imp.settings_json = settings_json or {}
+    if sheet_name:
+        imp.sheet_name = sheet_name
+    if header_row:
+        imp.header_row = header_row
+    imp.status = ImportStatus.MAPPED.value
+    db.commit()
+    return {"missing_required": result.missing_required, "duplicates": result.duplicates}
+
+
+def _load_status_map(db: Session) -> dict[str, str]:
+    rows = db.execute(select(StatusMapping.original_value, StatusMapping.normalized_status)).all()
+    mapping = dict(DEFAULT_STATUS_MAP)
+    mapping.update({r[0]: r[1] for r in rows})
+    return mapping
+
+
+def _run(db: Session, imp: Import) -> ProcessingResult:
+    if not imp.mapping_json:
+        raise ValidationAppError("لم يتم ربط الأعمدة بعد.", "Column mapping is missing.")
+    path = stored_path(imp.stored_filename)
+    parsed = excel_parser.parse_sheet(str(path), imp.original_filename, imp.sheet_name, imp.header_row)
+    total_setting = (imp.settings_json or {}).get("total_calculation", "auto")
+    status_map = _load_status_map(db)
+    return run_pipeline(parsed, imp.mapping_json, status_map, total_setting, imp.original_filename)
+
+
+def validate_import(db: Session, import_id: int) -> dict:
+    """Run the pipeline in-memory and return a validation summary (no persistence)."""
+    imp = get_import(db, import_id)
+    result = _run(db, imp)
+    imp.status = ImportStatus.VALIDATED.value
+    db.commit()
+    return _validation_summary(result)
+
+
+def _validation_summary(result: ProcessingResult) -> dict:
+    by_severity: dict[str, int] = {}
+    for issue in result.issues:
+        by_severity[issue.severity] = by_severity.get(issue.severity, 0) + 1
+    date_from, date_to = result.date_range
+    return {
+        "total_rows": len(result.rows),
+        "valid_rows": result.valid_row_count,
+        "distinct_orders": result.distinct_order_count,
+        "order_items": sum(len(o.items) for o in result.orders),
+        "customers": len(result.customers),
+        "issues_total": len(result.issues),
+        "issues_by_severity": by_severity,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Confirm + persist
+# --------------------------------------------------------------------------- #
+def confirm_import(
+    db: Session, import_id: int, duplicate_action: str | None, user_id: int | None
+) -> dict:
+    imp = get_import(db, import_id)
+
+    if duplicate_action == DuplicateAction.CANCEL.value:
+        imp.status = ImportStatus.FAILED.value
+        imp.duplicate_action = duplicate_action
+        _audit(db, user_id, "import.cancel_duplicate", "import", imp.id, {})
+        db.commit()
+        return {"status": "cancelled"}
+
+    # Replace a prior duplicate import (soft-delete it) before persisting.
+    if duplicate_action == DuplicateAction.REPLACE.value:
+        prior = fingerprint.find_duplicate(db, imp.file_hash, exclude_id=imp.id)
+        if prior:
+            _soft_delete(db, prior, user_id, reason="replaced")
+            imp.duplicate_of_id = prior.id
+
+    imp.status = ImportStatus.PROCESSING.value
+    imp.progress = 10
+    imp.progress_stage = "قراءة البيانات"
+    db.commit()
+
+    result = _run(db, imp)
+    imp.progress = 50
+    imp.progress_stage = "حفظ البيانات"
+    db.commit()
+
+    _persist(db, imp, result)
+
+    imp.duplicate_action = duplicate_action
+    imp.status = ImportStatus.COMPLETED.value
+    imp.progress = 100
+    imp.progress_stage = "اكتمل"
+    _audit(db, user_id, "import.confirm", "import", imp.id,
+           {"orders": imp.order_count, "rows": imp.row_count, "duplicate_action": duplicate_action})
+    db.commit()
+    return {"status": "completed", **_validation_summary(result)}
+
+
+def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
+    """Bulk-persist source rows, customers, orders/items and issues."""
+    # 1. Source rows (index-aligned with result.rows).
+    source_rows = [
+        SourceRow(
+            import_id=imp.id,
+            sheet_name=cr.sheet_name,
+            excel_row_number=cr.excel_row_number,
+            raw_data=cr.raw_data,
+        )
+        for cr in result.rows
+    ]
+    db.add_all(source_rows)
+    db.flush()
+    index_to_source_id = {cr.index: sr.id for cr, sr in zip(result.rows, source_rows)}
+
+    # 2. Customers.
+    db.add_all([
+        Customer(
+            import_id=imp.id, customer_key=c.customer_key, customer_id=c.customer_id,
+            display_name=c.display_name, user_name=c.user_name, customer_name=c.customer_name,
+            mobile_original=c.mobile_original, mobile_normalized=c.mobile_normalized,
+            first_purchase_at=c.first_purchase_at, last_purchase_at=c.last_purchase_at,
+        )
+        for c in result.customers
+    ])
+
+    # 3. Orders + items.
+    index_to_order_id: dict[int, int] = {}
+    for agg in result.orders:
+        order = Order(
+            import_id=imp.id,
+            order_number=agg.order_number,
+            reference_number=agg.reference_number,
+            customer_key=agg.customer_key,
+            created_at_original=agg.created_at_original,
+            created_at_parsed=agg.created_at_parsed,
+            has_valid_time=agg.has_valid_time,
+            order_status_original=agg.order_status_original,
+            order_status_normalized=agg.order_status_normalized,
+            payment_method=agg.payment_method,
+            payment_type=agg.payment_type,
+            payment_brand=agg.payment_brand,
+            order_total=agg.order_total,
+            total_source=agg.total_source,
+            total_calculation_mode=agg.total_calculation_mode,
+            total_cost=agg.total_cost,
+            cost_source=agg.cost_source,
+            profit=agg.profit,
+            profit_source=agg.profit_source,
+            total_qty=agg.total_qty,
+            item_count=agg.item_count,
+            calculation_warning=agg.calculation_warning,
+            source_file=agg.source_file,
+            source_sheet=agg.source_sheet,
+        )
+        order.items = [
+            OrderItem(
+                import_id=imp.id,
+                source_row_id=index_to_source_id.get(item.source_row_index),
+                product_id=item.product_id, product_name=item.product_name,
+                brand_name=item.brand_name, vendor_name=item.vendor_name,
+                coins_num=item.coins_num, unit_price=item.unit_price,
+                cost_price=item.cost_price, qty=item.qty, line_total=item.line_total,
+                cost_sold=item.cost_sold, profit=item.profit, raw_data=item.raw_data,
+            )
+            for item in agg.items
+        ]
+        db.add(order)
+        db.flush()
+        for idx in agg.source_row_indices:
+            index_to_order_id[idx] = order.id
+
+    # 4. Data-quality issues (link to source row + order by index).
+    db.add_all([
+        DataQualityIssue(
+            import_id=imp.id,
+            source_row_id=index_to_source_id.get(issue.source_row_index),
+            order_id=index_to_order_id.get(issue.source_row_index),
+            order_number=issue.order_number,
+            reference_number=issue.reference_number,
+            excel_row_number=issue.excel_row_number,
+            sheet_name=issue.sheet_name,
+            field_name=issue.field_name,
+            original_value=issue.original_value,
+            issue_type=issue.issue_type,
+            severity=issue.severity,
+            message_ar=issue.message_ar,
+            message_en=issue.message_en,
+            source_file=imp.original_filename,
+        )
+        for issue in result.issues
+    ])
+
+    # 5. Import metadata.
+    date_from, date_to = result.date_range
+    completed_sales = sum(
+        float(o.order_total or 0)
+        for o in result.orders
+        if o.order_status_normalized == OrderStatus.COMPLETED.value and o.order_total is not None
+    )
+    imp.row_count = len(result.rows)
+    imp.valid_row_count = result.valid_row_count
+    imp.issue_count = len(result.issues)
+    imp.order_count = result.distinct_order_count
+    imp.total_sales = round(completed_sales, 2)
+    imp.date_from = date_from
+    imp.date_to = date_to
+    db.flush()
+
+
+# --------------------------------------------------------------------------- #
+# Reprocess / delete
+# --------------------------------------------------------------------------- #
+def reprocess(db: Session, import_id: int, user_id: int | None) -> dict:
+    imp = get_import(db, import_id)
+    # Clear previously derived rows (keep the Import + audit trail).
+    for model in (DataQualityIssue, OrderItem, Order, Customer, SourceRow):
+        db.query(model).filter(model.import_id == imp.id).delete(synchronize_session=False)
+    db.commit()
+    result = _run(db, imp)
+    _persist(db, imp, result)
+    imp.status = ImportStatus.COMPLETED.value
+    _audit(db, user_id, "import.reprocess", "import", imp.id, {})
+    db.commit()
+    return {"status": "reprocessed", **_validation_summary(result)}
+
+
+def soft_delete(db: Session, import_id: int, user_id: int | None) -> None:
+    imp = get_import(db, import_id)
+    _soft_delete(db, imp, user_id, reason="deleted")
+    db.commit()
+
+
+def _soft_delete(db: Session, imp: Import, user_id: int | None, reason: str) -> None:
+    imp.deleted_at = datetime.now(timezone.utc)
+    imp.status = ImportStatus.REPLACED.value if reason == "replaced" else imp.status
+    _audit(db, user_id, f"import.{reason}", "import", imp.id, {"reason": reason})
+
+
+def _supersede_stale_drafts(
+    db: Session, file_hash_value: str, user_id: int | None, keep_id: int
+) -> int:
+    """Soft-delete earlier *unfinished* imports of the same file.
+
+    Re-uploading a file (e.g. after abandoning the wizard midway) used to leave
+    the old UPLOADED/PREVIEWED/VALIDATED drafts piling up in the list. We now mark
+    those prior drafts as REPLACED so only the newest attempt survives. Completed
+    imports are never touched — they hold real data and are handled by the
+    duplicate-warning flow instead.
+    """
+    stmt = select(Import).where(
+        Import.file_hash == file_hash_value,
+        Import.deleted_at.is_(None),
+        Import.status != ImportStatus.COMPLETED.value,
+        Import.id != keep_id,
+    )
+    if user_id is not None:
+        stmt = stmt.where(Import.created_by == user_id)
+    stale = list(db.execute(stmt).scalars().all())
+    for old in stale:
+        _soft_delete(db, old, user_id, reason="replaced")
+    return len(stale)
+
+
+def _audit(db: Session, user_id, action, entity_type, entity_id, metadata):
+    db.add(AuditLog(
+        user_id=user_id, action=action, entity_type=entity_type,
+        entity_id=entity_id, audit_metadata=metadata,
+    ))

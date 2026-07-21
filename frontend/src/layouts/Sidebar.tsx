@@ -1,0 +1,104 @@
+import {
+  AlertCircle,
+  FileText,
+  LayoutDashboard,
+  LayoutGrid,
+  Settings,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router-dom';
+
+import { cn } from '@/lib/utils';
+
+const NAV = [
+  { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
+  { to: '/upload', key: 'upload', icon: Upload },
+  { to: '/orders', key: 'orders', icon: ShoppingCart },
+  { to: '/analytics', key: 'analytics', icon: LayoutGrid },
+  { to: '/incomplete', key: 'incomplete', icon: AlertCircle },
+  { to: '/suggestions', key: 'suggestions', icon: Sparkles },
+  { to: '/data-quality', key: 'dataQuality', icon: ShieldCheck },
+  { to: '/reports', key: 'reports', icon: FileText },
+  { to: '/settings', key: 'settings', icon: Settings },
+] as const;
+
+export function Sidebar({
+  collapsed,
+  mobileOpen,
+  onCloseMobile,
+}: {
+  collapsed: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {mobileOpen && (
+        <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onCloseMobile} aria-hidden />
+      )}
+      <aside
+        className={cn(
+          'fixed inset-y-0 right-0 z-40 flex w-64 flex-col transition-all duration-300',
+          // Desktop: a floating, pinned liquid-glass panel
+          'lg:sticky lg:top-3 lg:z-auto lg:m-3 lg:h-[calc(100vh-1.5rem)] lg:self-start lg:rounded-[1.75rem] lg:border',
+          collapsed ? 'lg:w-20' : 'lg:w-64',
+          // Frosted-glass material — translucent surface, blur, bright edge highlight
+          'border-l border-white/50 bg-white/55 backdrop-blur-2xl',
+          'shadow-[0_10px_40px_-12px_rgba(76,29,149,0.28),inset_0_1px_0_0_rgba(255,255,255,0.6)]',
+          'dark:border-white/10 dark:bg-white/[0.05]',
+          'dark:shadow-[0_10px_40px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.08)]',
+          mobileOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
+        )}
+      >
+        <div className="flex h-16 items-center justify-between gap-2 border-b border-white/40 px-4 dark:border-white/10">
+          <div className="flex items-center gap-3">
+            {collapsed ? (
+              <img src="/logo-mark.png" alt="بوصلة" className="h-9 w-9 shrink-0 object-contain" />
+            ) : (
+              <img src="/logo.png" alt="بوصلة | Bawsala" className="h-9 w-auto shrink-0 object-contain" />
+            )}
+          </div>
+          <button className="text-text-muted lg:hidden" onClick={onCloseMobile}>
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {NAV.map(({ to, key, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={onCloseMobile}
+              className={({ isActive }) =>
+                cn(
+                  'group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                  isActive
+                    ? 'bg-gradient-to-b from-primary to-primary-hover text-white ring-1 ring-white/20 shadow-[0_8px_20px_-6px_rgba(109,40,217,0.55),inset_0_1px_0_0_rgba(255,255,255,0.35)]'
+                    : 'text-text-muted hover:bg-white/60 hover:text-accent hover:shadow-[0_2px_10px_-4px_rgba(76,29,149,0.25)] dark:hover:bg-white/10',
+                  collapsed && 'lg:justify-center',
+                )
+              }
+              title={t(`nav.${key}`)}
+            >
+              <Icon className="h-5 w-5 shrink-0" />
+              {!collapsed && <span>{t(`nav.${key}`)}</span>}
+            </NavLink>
+          ))}
+        </nav>
+
+        {!collapsed && (
+          <div className="border-t border-white/40 p-4 text-[11px] text-text-muted dark:border-white/10">
+            بوصلة | Bawsala · v1.0.0
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}
