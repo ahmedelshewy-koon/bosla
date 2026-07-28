@@ -5,6 +5,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, require_admin, require_analyst
+from app.core.rate_limit import user_rate_limit
 from app.database.session import get_db
 from app.models.imports import Import
 from app.models.user import User
@@ -15,7 +16,9 @@ from app.services import import_service
 router = APIRouter()
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[
+    Depends(user_rate_limit("upload", "UPLOAD_RATE_LIMIT_PER_MINUTE")),
+])
 def upload(file: UploadFile, db: Session = Depends(get_db), user: User = Depends(require_analyst)):
     imp, duplicate = import_service.save_upload(db, file, user.id)
     return ok({
@@ -53,13 +56,17 @@ def validate(import_id: int, db: Session = Depends(get_db), user: User = Depends
     return ok(import_service.validate_import(db, import_id))
 
 
-@router.post("/{import_id}/confirm")
+@router.post("/{import_id}/confirm", dependencies=[
+    Depends(user_rate_limit("confirm", "RATE_LIMIT_CONFIRM_PER_MINUTE")),
+])
 def confirm(import_id: int, body: ConfirmRequest, db: Session = Depends(get_db),
             user: User = Depends(require_analyst)):
     return ok(import_service.confirm_import(db, import_id, body.duplicate_action, user.id))
 
 
-@router.post("/{import_id}/reprocess")
+@router.post("/{import_id}/reprocess", dependencies=[
+    Depends(user_rate_limit("reprocess", "RATE_LIMIT_CONFIRM_PER_MINUTE")),
+])
 def reprocess(import_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     return ok(import_service.reprocess(db, import_id, user.id))
 

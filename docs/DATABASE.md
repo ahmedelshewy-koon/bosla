@@ -1,4 +1,4 @@
-# Database Schema — Namaa
+# Database Schema — Bosla
 
 PostgreSQL 16. Managed by SQLAlchemy 2 models (`backend/app/models/`) and Alembic
 migrations (`backend/alembic/`). Soft-delete via `deleted_at`; all analytics exclude
@@ -11,6 +11,8 @@ and audit `metadata`.
 erDiagram
     users ||--o{ imports : "created_by"
     users ||--o{ audit_logs : "user_id"
+    users ||--o{ integrations : "created_by"
+    users ||--o{ oauth_states : "created_by"
     imports ||--o{ source_rows : "import_id"
     imports ||--o{ orders : "import_id"
     imports ||--o{ order_items : "import_id"
@@ -146,7 +148,43 @@ erDiagram
         int entity_id
         jsonb metadata
     }
+    integrations {
+        int id PK
+        string provider UK "ga4, google_search_console, whatsapp"
+        string status
+        string display_name
+        jsonb public_settings "non-secret only"
+        string account_identifier
+        bool enabled
+        datetime last_tested_at
+        datetime last_success_at
+        string last_error
+        int created_by FK
+        text encrypted_refresh_token "GA4 OAuth — Fernet ciphertext, never returned by any endpoint"
+        string google_account_email "GA4 OAuth"
+        string ga4_account_id "GA4 OAuth"
+        string ga4_property_id "GA4 OAuth — numeric property id"
+        string site_domain "GA4 OAuth — e.g. ish7an.kounworld.com"
+        datetime last_sync_at "GA4 OAuth"
+    }
+    oauth_states {
+        int id PK
+        string provider "ga4"
+        string state_hash UK "HMAC-SHA256 of the raw CSRF state — never the raw value"
+        int created_by FK
+        datetime created_at
+        datetime expires_at "10 minutes from creation"
+        datetime consumed_at "set on first use — makes replay impossible"
+    }
 ```
+
+`integrations.encrypted_refresh_token` is the only long-lived secret in this schema: a
+Fernet ciphertext (`app/core/encryption.py`, keyed from `GA4_TOKEN_ENCRYPTION_KEY` or a
+`SECRET_KEY`-derived fallback). GA4 access tokens are never persisted anywhere — they live
+only in an in-process cache (`ga4_service._token_cache`) and are re-minted from the
+refresh token on expiry or after a restart. `oauth_states` mirrors `refresh_sessions`'
+hash-stored/replay-guarded shape and exists purely as short-lived CSRF protection for the
+OAuth authorization-code redirect.
 
 ## Notable indexes (analytics performance)
 - `orders (import_id, order_status_normalized)`, `(import_id, created_at_parsed)`

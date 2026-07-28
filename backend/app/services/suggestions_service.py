@@ -3,8 +3,7 @@
 Every suggestion is a rule evaluated against ``analytics_service.products()``
 aggregates — current period, optionally compared with the immediately
 preceding period of equal length. No generative/ML component: each reason
-carries the numbers that justify it, so it is fully reproducible, matching
-``insights_service``'s explainability philosophy.
+carries the numbers that justify it, so it is fully reproducible.
 """
 
 from __future__ import annotations
@@ -23,13 +22,20 @@ TOP_SELLER_COUNT = 5
 # ceiling in case an unusual filter combination qualifies many at once.
 DEFAULT_LIMIT = 50
 
-# Offer-price math: discount only as deep as the profit margin can absorb,
-# never below MIN_MARGIN_FLOOR_PCT, and capped so the offer stays a sane,
-# recognisable "sale" rather than an arbitrary markdown.
-MIN_MARGIN_FLOOR_PCT = 15.0
+# A product with only 1-2 sales has no reliable average price/margin — one
+# odd-priced sale can look like a huge "opportunity" that isn't real. Also
+# guards the price-suggestion math below, which needs a trustworthy average.
+MIN_SAMPLE_ORDERS = 3
+
+# Offer-price math: give away at most DISCOUNT_CUSHION_FRACTION of the
+# product's own current profit-per-unit, so the discount always scales to
+# what that specific product can actually afford — a flat percentage floor
+# (e.g. "always keep 15% margin") doesn't work here: this catalog's real
+# margins run ~2-15% (median ~8%), so a fixed 15% floor would reject nearly
+# every product regardless of how much real profit it carries.
 MAX_DISCOUNT_PCT = 25.0
 DISCOUNT_CUSHION_FRACTION = 0.5
-MIN_MEANINGFUL_DISCOUNT_PCT = 5.0
+MIN_MEANINGFUL_DISCOUNT_PCT = 2.0
 
 
 def _median(values: list[float]) -> float:
@@ -42,19 +48,31 @@ def _median(values: list[float]) -> float:
 
 
 def _suggest_price(p: dict) -> dict | None:
-    """A discount deep enough to matter, shallow enough to keep margin >= the
-    floor. Returns ``None`` when there's no meaningful room to discount
-    (thin/negative margin) — such a product shouldn't be recommended for a
-    price-based offer at all."""
+    """A discount worth up to half of the product's own real profit-per-unit,
+    so it always keeps the other half — scales to each product individually
+    instead of assuming a flat percentage margin every product must clear.
+    Returns ``None`` when there's no real profit to discount from, or when
+    the affordable discount is too small to read as an actual offer."""
     quantity = p["quantity"]
     average_price = p["average_price"]
     if quantity <= 0 or average_price <= 0:
         return None
+    if p["distinct_orders"] < MIN_SAMPLE_ORDERS:
+        return None
+    if p["total_cost"] <= 0:
+        # sum(cost_sold) resolving to 0 across every line almost always means
+        # the cost column was blank/zero in the source file, not a genuinely
+        # free product. Trusting it computes an impossible ~100% margin and
+        # an offer price with no real cost behind it.
+        return None
 
     unit_cost = p["total_cost"] / quantity
-    floor_price = unit_cost / (1 - MIN_MARGIN_FLOOR_PCT / 100)
-    max_discount_pct = max(0.0, (average_price - floor_price) / average_price * 100)
-    discount_pct = min(max_discount_pct * DISCOUNT_CUSHION_FRACTION, MAX_DISCOUNT_PCT)
+    unit_profit = average_price - unit_cost
+    if unit_profit <= 0:
+        return None
+
+    discount_value = unit_profit * DISCOUNT_CUSHION_FRACTION
+    discount_pct = min(discount_value / average_price * 100, MAX_DISCOUNT_PCT)
     if discount_pct < MIN_MEANINGFUL_DISCOUNT_PCT:
         return None
 
@@ -81,8 +99,16 @@ def suggestions(
         previous_sales_by_name = {p["product_name"]: p["total_sales"] for p in az.products(db, prev_f)}
 
     active = [p for p in current if p["total_sales"] > 0]
-    median_margin = _median([p["profit_margin"] for p in active])
     median_orders = _median([p["distinct_orders"] for p in active])
+    # Profit margin (%) is nearly useless for ranking a catalog of items that
+    # share one markup ratio (e.g. every "coins" package at ~10% margin) —
+    # nothing would ever stand out. Real SAR profit per order is what
+    # actually differs: a 2,000,000-coins package selling half as often as
+    # the 1,000,000 one but earning 2x the profit per sale is the real
+    # opportunity, even though both sit at ~10% margin.
+    median_profit_per_order = _median([
+        p["total_profit"] / p["distinct_orders"] for p in active if p["distinct_orders"] > 0
+    ])
 
     top_sellers = {
         p["product_name"]
@@ -118,14 +144,29 @@ def suggestions(
                 })
                 score += 100 + min(abs(growth_pct), 100)
 
-        if p["total_sales"] > 0 and p["profit_margin"] > median_margin and p["distinct_orders"] < median_orders:
+        profit_per_order = p["total_profit"] / p["distinct_orders"] if p["distinct_orders"] else 0.0
+        if (
+            p["total_sales"] > 0
+            and p["distinct_orders"] >= MIN_SAMPLE_ORDERS
+            and p["total_cost"] > 0
+            and profit_per_order > median_profit_per_order
+            and p["distinct_orders"] < median_orders
+        ):
             reasons.append({
                 "type": "high_margin_low_volume",
-                "message_ar": f"هامش ربح مرتفع ({p['profit_margin']:.0f}%) لكن مبيعات منخفضة — فرصة نمو غير مستغلة",
-                "message_en": f"High margin ({p['profit_margin']:.0f}%) but low sales volume — untapped opportunity",
-                "metric": p["profit_margin"],
+                "message_ar": (
+                    f"ربح حقيقي {profit_per_order:,.0f} ريال لكل طلب "
+                    f"(أعلى من متوسط المنتجات {median_profit_per_order:,.0f} ريال) "
+                    f"لكن عدد الطلبات منخفض ({p['distinct_orders']} طلب) — فرصة نمو غير مستغلة"
+                ),
+                "message_en": (
+                    f"Real profit of {profit_per_order:,.0f} SAR per order "
+                    f"(above the {median_profit_per_order:,.0f} SAR median) "
+                    f"but low order volume ({p['distinct_orders']} orders) — untapped opportunity"
+                ),
+                "metric": round(profit_per_order, 2),
             })
-            score += 50 + p["profit_margin"]
+            score += 50 + min(profit_per_order, 200)
 
         if name in top_sellers:
             reasons.append({

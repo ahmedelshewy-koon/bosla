@@ -17,14 +17,10 @@ export default function CountriesPage() {
   const { t, i18n } = useTranslation(['pages', 'domain', 'common']);
   const isAr = i18n.language.startsWith('ar');
   const applied = useFilterStore((s) => s.applied);
-  const setDraft = useFilterStore((s) => s.setDraft);
-  const apply = useFilterStore((s) => s.apply);
   const { data, isLoading } = useQuery({
     queryKey: ['countries', applied],
     queryFn: () => dashboardApi.countries(applied),
   });
-  const filterByCountry = (code: string) => { setDraft({ country_code: code }); apply(); };
-
   const rows = data ?? [];
   const label = (r: CountryRow) => `${r.flag} ${isAr ? r.country_ar : r.country_en}`;
   const chartRows = rows.map((r) => ({ ...r, name: label(r) }));

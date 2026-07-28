@@ -68,8 +68,23 @@ _COUNTRIES: tuple[Country, ...] = (
 # Index by dial code for O(1) prefix probes.
 _BY_DIAL: dict[str, Country] = {c.dial_code: c for c in _COUNTRIES}
 
+# Index by ISO code so stored ``orders.country_code`` values resolve back to
+# their display metadata (names, dial code, flag).
+_BY_CODE: dict[str, Country] = {c.code: c for c in _COUNTRIES}
+
 # Longest calling code we support (probe from this length down to 1).
 _MAX_DIAL_LEN = max(len(c.dial_code) for c in _COUNTRIES)
+
+
+def country_by_code(code: str | None) -> Country:
+    """Resolve a stored ISO alpha-2 code back to its :class:`Country` metadata.
+
+    Returns :data:`UNKNOWN_COUNTRY` for empty/unrecognised codes (including the
+    sentinel ``"XX"`` itself).
+    """
+    if not code:
+        return UNKNOWN_COUNTRY
+    return _BY_CODE.get(code.upper(), UNKNOWN_COUNTRY)
 
 
 def country_from_phone(phone: str | None) -> Country:

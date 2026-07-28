@@ -10,7 +10,7 @@ from app.models.data_quality import DataQualityIssue as DQ
 from app.models.imports import Import
 from app.models.order import Order
 from app.schemas.filters import AnalyticsFilter
-from app.services.analytics_service import _active_import_ids, apply_order_filters
+from app.services.analytics_service import _active_import_ids
 
 
 def _issue_base(db: Session, f: AnalyticsFilter):

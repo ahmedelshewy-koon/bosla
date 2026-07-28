@@ -9,11 +9,16 @@ from app.api.routes import (
     data_quality,
     exports,
     imports,
+    integrations,
+    jobs,
     orders,
     payments,
     products,
     settings as settings_routes,
+    shifts,
+    site_analytics,
     suggestions,
+    users,
     vendors,
 )
 
@@ -29,4 +34,9 @@ api_router.include_router(payments.router, prefix="/payments", tags=["payments"]
 api_router.include_router(data_quality.router, prefix="/data-quality", tags=["data-quality"])
 api_router.include_router(exports.router, prefix="/exports", tags=["exports"])
 api_router.include_router(settings_routes.router, prefix="/settings", tags=["settings"])
+api_router.include_router(shifts.router, prefix="/shifts", tags=["shifts"])
 api_router.include_router(suggestions.router, prefix="/suggestions", tags=["suggestions"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+api_router.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
+api_router.include_router(integrations.router, prefix="/integrations", tags=["integrations"])
+api_router.include_router(site_analytics.router, prefix="/site-analytics", tags=["site-analytics"])

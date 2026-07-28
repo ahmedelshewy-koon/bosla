@@ -1,13 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
 import { customersApi } from '@/api/endpoints';
 import { SectionCard } from '@/components/common/Card';
-import { DataTable } from '@/components/common/DataTable';
+import { DataTable, Pagination } from '@/components/common/DataTable';
 import { ExportButtons } from '@/components/common/ExportButtons';
 import { FilterBar } from '@/components/common/FilterBar';
+import { LifecycleSection } from '@/components/customers/LifecycleSection';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { useFilterStore } from '@/stores/filters';
 import type { CustomerRow } from '@/types';
@@ -22,10 +23,18 @@ export default function CustomersPage() {
   const requestedSegment = searchParams.get('segment') ?? 'all';
   const [segment, setSegment] = useState(SEGMENTS.includes(requestedSegment) ? requestedSegment : 'all');
   const [tab, setTab] = useState('top_spending');
+  const [page, setPage] = useState(1);
+
+  // Server-paginated table: reset to page 1 whenever the applied filters or the
+  // selected segment change, so the request never asks for an out-of-range page.
+  useEffect(() => {
+    setPage(1);
+  }, [applied, segment]);
 
   const list = useQuery({
-    queryKey: ['customers', applied, segment],
-    queryFn: () => customersApi.list(applied, segment),
+    queryKey: ['customers', applied, segment, page],
+    queryFn: () => customersApi.list(applied, segment, page),
+    placeholderData: keepPreviousData,
   });
   const ranking = useQuery({
     queryKey: ['customer-rank', applied, tab],
@@ -39,6 +48,8 @@ export default function CustomersPage() {
         <ExportButtons excelPath="customers/excel" baseName="bawsala-customers" />
       </div>
       <FilterBar />
+
+      <LifecycleSection />
 
       <SectionCard
         title={t('pages:customers.rankings.top_spending')}
@@ -78,8 +89,14 @@ export default function CustomersPage() {
             { key: 'last_purchase', header: t('pages:customers.lastPurchase'), render: (r) => formatDate(r.last_purchase) },
             { key: 'segment', header: t('pages:customers.segment'), render: (r) => t(`pages:customers.segments.${r.segment}`, { defaultValue: r.segment }) },
           ]}
-          rows={(list.data ?? []).map((c) => ({ ...c, id: c.customer_key }))}
+          rows={(list.data?.items ?? []).map((c) => ({ ...c, id: c.customer_key }))}
           loading={list.isLoading}
+        />
+        <Pagination
+          page={list.data?.page ?? 1}
+          pages={list.data?.pages ?? 0}
+          total={list.data?.total ?? 0}
+          onPage={setPage}
         />
       </SectionCard>
     </div>

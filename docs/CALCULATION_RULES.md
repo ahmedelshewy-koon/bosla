@@ -1,4 +1,4 @@
-# Calculation Rules — Namaa
+# Calculation Rules — Bosla
 
 All rules below are implemented centrally in `backend/app/services/` and covered by
 `backend/tests/`. The backend is the single source of truth; the frontend never

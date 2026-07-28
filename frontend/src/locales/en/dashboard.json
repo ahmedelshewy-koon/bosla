@@ -14,10 +14,11 @@
     "salesTrend": "Sales Trend", "salesByVendor": "Sales by Vendor", "salesByProduct": "Sales by Product", "salesByBrand": "Sales by Payment Brand",
     "topProducts": "Top Products", "topCustomers": "Top Customers", "statusSummary": "Order Status Summary",
     "incompleteAlerts": "Incomplete-order Alerts", "qualityWarnings": "Data-quality Warnings",
-    "recentOrders": "Recent Orders", "insights": "Insights & Opportunities",
+    "recentOrders": "Recent Orders",
     "profitTrend": "Profit Trend", "customerGrowth": "Customer Growth"
   },
   "grouping": { "hourly": "Hour", "daily": "Day", "weekly": "Week", "monthly": "Month", "yearly": "Year" },
+  "period": { "now": "Now" },
   "comparison": { "vsPrevious": "vs previous period", "growth": "Growth" },
   "overview": {
     "title": "Performance Overview",

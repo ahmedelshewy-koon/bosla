@@ -1,16 +1,32 @@
-import { del, get, patch, post, postBlob } from '@/api/client';
+import { del, get, getBlob, patch, post, postBlob, put } from '@/api/client';
 import type {
   CountryRow,
   CustomerRow,
   DashboardKpis,
+  EmployeeRow,
   Filters,
+  FunnelStep,
+  Ga4Property,
+  Ga4Row,
+  Ga4Status,
+  Ga4TestResult,
   GrowthMetric,
   ImportRow,
+  IntegrationRow,
   IssueRow,
   OrderRow,
   Paginated,
   PaymentRow,
   ProductRow,
+  ShiftBrandRow,
+  ShiftDailyRow,
+  ShiftFilters,
+  ShiftOrderRow,
+  SiteAnalyticsFilters,
+  SiteOverview,
+  SitePurchasesRevenue,
+  SiteReconciliation,
+  SiteRealtime,
   StatusRow,
   SuggestionRow,
   SuggestionStatus,
@@ -29,10 +45,12 @@ function clean(params: object): Record<string, unknown> {
 // ---- Auth ----
 export const authApi = {
   login: (email: string, password: string) =>
-    post<{ tokens: { access_token: string; refresh_token: string }; user: User }>('/auth/login', { email, password }),
-  refresh: (refresh_token: string) => post<{ access_token: string; refresh_token: string }>('/auth/refresh', { refresh_token }),
+    post<{ tokens: { access_token: string }; user: User }>('/auth/login', { email, password }),
+  // The refresh token is an HttpOnly cookie — nothing to send from JS.
+  refresh: () => post<{ access_token: string; user: User }>('/auth/refresh'),
   me: () => get<User>('/auth/me'),
   logout: () => post('/auth/logout'),
+  logoutAll: () => post<{ revoked_sessions: number }>('/auth/logout-all'),
 };
 
 // ---- Dashboard ----
@@ -45,14 +63,7 @@ export const dashboardApi = {
   customers: (f: Filters, rank_by?: string) => get<CustomerRow[]>('/dashboard/customers', clean({ ...f, rank_by })),
   statuses: (f: Filters) => get<StatusRow[]>('/dashboard/statuses', clean(f)),
   countries: (f: Filters) => get<CountryRow[]>('/dashboard/countries', clean(f)),
-  alerts: (f: Filters) => get<DashboardAlerts>('/dashboard/alerts', clean(f)),
 };
-
-export interface DashboardAlerts {
-  incomplete: Record<string, number | string | null>;
-  data_quality: Record<string, number>;
-  insights: { type: string; message_ar: string; message_en: string; value: number }[];
-}
 
 // ---- Orders ----
 export const ordersApi = {
@@ -73,11 +84,104 @@ export interface OrderDetail {
 }
 
 // ---- Customers ----
+export interface CustomerListPage {
+  items: CustomerRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
 export const customersApi = {
-  list: (f: Filters, segment?: string, inactivity_days?: number) => get<CustomerRow[]>('/customers', clean({ ...f, segment, inactivity_days })),
+  list: (f: Filters, segment?: string, page = 1, page_size = 25, inactivity_days?: number) =>
+    get<CustomerListPage>('/customers', clean({ ...f, segment, inactivity_days, page, page_size })),
   rankings: (f: Filters, tab: string, limit?: number) => get<CustomerRow[]>('/customers/rankings', clean({ ...f, tab, limit })),
   detail: (key: string, f: Filters) => get<Record<string, unknown>>(`/customers/${encodeURIComponent(key)}`, clean(f)),
+  lifecycleSummary: (f: Filters, opts: LifecycleOpts) =>
+    get<LifecycleSummary>('/customers/lifecycle/summary', clean({ ...f, ...opts })),
+  lifecycleTrends: (f: Filters, opts: LifecycleOpts, group_by: 'month' | 'week' = 'month') =>
+    get<{ group_by: string; buckets: LifecycleBucket[] }>('/customers/lifecycle/trends', clean({ ...f, ...opts, group_by })),
+  lifecycleMovements: (f: Filters, segment: string, opts: LifecycleOpts, page = 1, q?: string) =>
+    get<LifecycleMovements>('/customers/lifecycle/movements', clean({ ...f, ...opts, segment, page, q })),
 };
+
+export interface LifecycleOpts {
+  reactivation_gap_days?: number;
+  inactivity_days?: number;
+  cohort_scope?: 'global' | 'filtered';
+}
+
+export interface LifecycleSegmentStat {
+  count: number;
+  revenue?: number;
+  percentage: number | null;
+  previous_count?: number | null;
+  growth_pct?: number | null;
+  revenue_at_risk?: number;
+}
+
+export interface LifecycleSummary {
+  period: { start: string | null; end: string | null };
+  comparison_period: { start: string | null; end: string | null };
+  business_timezone: string;
+  cohort_scope: string;
+  reactivation_gap_days: number;
+  inactivity_days: number;
+  data_version: number;
+  segments: {
+    new: LifecycleSegmentStat;
+    existing: LifecycleSegmentStat;
+    reactivated: LifecycleSegmentStat;
+    retained: LifecycleSegmentStat;
+    lost: LifecycleSegmentStat;
+  };
+  active: { count: number };
+  inactive: { count: number };
+  totals: {
+    customers_in_period: number;
+    customers_in_comparison: number;
+    retention_rate: number | null;
+    churn_rate: number | null;
+  };
+}
+
+export interface LifecycleBucket {
+  bucket: string;
+  new: number;
+  existing: number;
+  reactivated: number;
+  customers: number;
+  revenue: number;
+  retained: number | null;
+  lost: number | null;
+  retention_rate: number | null;
+  churn_rate: number | null;
+}
+
+export interface LifecycleMovementItem {
+  customer_key: string;
+  display_name: string;
+  mobile: string | null;
+  orders: number;
+  revenue: number;
+  first_purchase: string | null;
+  last_purchase: string | null;
+  previous_last_purchase_at: string | null;
+  reactivated_at: string | null;
+  gap_days: number | null;
+  revenue_at_risk: number | null;
+  brands?: string[];
+  products?: string[];
+}
+
+export interface LifecycleMovements {
+  segment: string;
+  items: LifecycleMovementItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
 
 // ---- Vendors / Products / Payments ----
 export const vendorsApi = {
@@ -87,9 +191,18 @@ export const vendorsApi = {
 export const productsApi = {
   list: (f: Filters, limit?: number, order_by?: string) => get<ProductRow[]>('/products', clean({ ...f, limit, order_by })),
   detail: (name: string, f: Filters) => get<Record<string, unknown>>(`/products/${encodeURIComponent(name)}`, clean(f)),
+  brands: () => get<string[]>('/products/brands'),
 };
 export const paymentsApi = {
   summary: (f: Filters) => get<{ methods: PaymentRow[]; types: PaymentRow[]; brands: PaymentRow[] }>('/payments/summary', clean(f)),
+};
+
+// ---- Shifts (analytics 'Employees' tab: day + time-of-day window, per brand) ----
+export const shiftsApi = {
+  get: (f: ShiftFilters, opts: { page?: number; page_size?: number }) =>
+    get<{ brands: ShiftBrandRow[]; daily: ShiftDailyRow[]; orders: Paginated<ShiftOrderRow> }>('/shifts', clean({ ...f, ...opts })),
+  brands: () => get<string[]>('/shifts/brands'),
+  employees: () => get<string[]>('/shifts/employees'),
 };
 
 // ---- Suggestions ----
@@ -176,11 +289,105 @@ export const settingsApi = {
   deleteStatusMapping: (id: number) => del(`/settings/status-mappings/${id}`),
   mappingTemplates: () => get<{ id: number; name: string; column_mapping: Record<string, string> }[]>('/settings/mapping-templates'),
   saveTemplate: (body: { name: string; column_mapping: Record<string, string> }) => post('/settings/mapping-templates', body),
+  employees: () => get<EmployeeRow[]>('/settings/employees'),
+  addEmployee: (name: string) => post<EmployeeRow>('/settings/employees', { name }),
+  deleteEmployee: (id: number) => del(`/settings/employees/${id}`),
+};
+
+// ---- Users (admin) ----
+export interface AdminUserRow {
+  id: number;
+  name: string;
+  email: string;
+  role: 'admin' | 'analyst' | 'viewer';
+  is_active: boolean;
+  created_at: string | null;
+}
+
+export interface UserSessionRow {
+  id: number;
+  family_id: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  active: boolean;
+}
+
+export const usersApi = {
+  list: (opts: { page?: number; page_size?: number; q?: string; role?: string; is_active?: boolean }) =>
+    get<Paginated<AdminUserRow>>('/users', clean(opts)),
+  create: (body: { name: string; email: string; role: string; password: string; is_active?: boolean }) =>
+    post<AdminUserRow>('/users', body),
+  update: (id: number, body: { name?: string; email?: string; role?: string; is_active?: boolean }) =>
+    patch<AdminUserRow>(`/users/${id}`, body),
+  resetPassword: (id: number, password: string) =>
+    post<{ reset: boolean; revoked_sessions: number }>(`/users/${id}/reset-password`, { password }),
+  revokeSessions: (id: number) => post<{ revoked_sessions: number }>(`/users/${id}/revoke-sessions`),
+  sessions: (id: number) => get<{ user_id: number; sessions: UserSessionRow[] }>(`/users/${id}/sessions`),
+};
+
+// ---- Integrations ----
+export const integrationsApi = {
+  list: () => get<IntegrationRow[]>('/integrations'),
+  get: (provider: string) => get<IntegrationRow>(`/integrations/${provider}`),
+  ga4Status: () => get<Ga4Status>('/integrations/ga4/status'),
+  startGa4Oauth: () => post<{ authorize_url: string }>('/integrations/ga4/oauth/start'),
+  ga4Properties: () => get<Ga4Property[]>('/integrations/ga4/properties'),
+  selectGa4Property: (body: { account_id: string; property_id: string }) =>
+    put<Ga4Status>('/integrations/ga4/property', body),
+  testGa4: () => post<Ga4TestResult>('/integrations/ga4/test'),
+  disconnectGa4: () => post<Ga4Status>('/integrations/ga4/disconnect'),
+};
+
+// ---- Site Analytics (GA4 Data API reports for the Ish7an property) ----
+export const siteAnalyticsApi = {
+  overview: (f: SiteAnalyticsFilters) => get<SiteOverview>('/site-analytics/overview', clean(f)),
+  realtime: () => get<SiteRealtime>('/site-analytics/realtime'),
+  acquisition: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/acquisition', clean(f)),
+  campaigns: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/campaigns', clean(f)),
+  geo: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/geo', clean(f)),
+  devices: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/devices', clean(f)),
+  pages: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/pages', clean(f)),
+  products: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/products', clean(f)),
+  ecommerceFunnel: (f: SiteAnalyticsFilters) => get<FunnelStep[]>('/site-analytics/ecommerce-funnel', clean(f)),
+  purchases: (f: SiteAnalyticsFilters) => get<SitePurchasesRevenue>('/site-analytics/purchases', clean(f)),
+  reconciliation: (f: SiteAnalyticsFilters) => get<SiteReconciliation>('/site-analytics/reconciliation', clean(f)),
 };
 
 // ---- Exports ----
 export const exportsApi = {
   download: (path: string, f: Filters) => postBlob(`/exports/${path}`, clean(f)),
+  downloadShift: (f: ShiftFilters) => postBlob('/exports/shifts/excel', clean(f)),
+};
+
+// ---- Background jobs (Track E) ----
+export interface JobRow {
+  id: string;
+  type: string;
+  kind: string | null;
+  import_id: number | null;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  progress_stage: string | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  error: { code: string; message_ar: string; message_en: string } | null;
+  output: { filename: string; media_type: string; size: number } | null;
+  attempts: number;
+}
+
+export const jobsApi = {
+  createExport: (kind: string, f: Filters, customerKey?: string) =>
+    post<JobRow & { deduplicated: boolean }>(`/jobs/exports/${kind}`, undefined, clean({ ...f, customer_key: customerKey })),
+  get: (id: string) => get<JobRow>(`/jobs/${id}`),
+  list: (limit = 20) => get<JobRow[]>('/jobs', { limit }),
+  retry: (id: string) => post<JobRow>(`/jobs/${id}/retry`),
+  cancel: (id: string) => post<JobRow>(`/jobs/${id}/cancel`),
+  download: (id: string) => getBlob(`/jobs/${id}/download`),
 };
 
 export function downloadBlob(blob: Blob, filename: string) {

@@ -15,7 +15,7 @@ export const resources = {
   en: { common: enCommon, dashboard: enDashboard, domain: enDomain, pages: enPages },
 } as const;
 
-const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('namaa-lang') : null;
+const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('bosla-lang') : null;
 
 void i18n.use(initReactI18next).init({
   resources,
@@ -28,7 +28,7 @@ void i18n.use(initReactI18next).init({
 
 export function setLanguage(lang: 'ar' | 'en') {
   void i18n.changeLanguage(lang);
-  localStorage.setItem('namaa-lang', lang);
+  localStorage.setItem('bosla-lang', lang);
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
 }

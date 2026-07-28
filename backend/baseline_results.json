@@ -1,0 +1,83 @@
+[
+  {
+    "endpoint": "customers.list",
+    "status": 200,
+    "queries": 4,
+    "sql_ms": 261.6,
+    "wall_ms": 291.2,
+    "bytes": 6678,
+    "maxrows": 25
+  },
+  {
+    "endpoint": "customers.rankings",
+    "status": 200,
+    "queries": 3,
+    "sql_ms": 91.0,
+    "wall_ms": 301.1,
+    "bytes": 4005,
+    "maxrows": 15
+  },
+  {
+    "endpoint": "customers.lifecycle.summary",
+    "status": 200,
+    "queries": 9,
+    "sql_ms": 561.2,
+    "wall_ms": 666.8,
+    "bytes": 1077,
+    "maxrows": 0
+  },
+  {
+    "endpoint": "customers.lifecycle.trends",
+    "status": 200,
+    "queries": 5,
+    "sql_ms": 348.6,
+    "wall_ms": 431.7,
+    "bytes": 671,
+    "maxrows": 1
+  },
+  {
+    "endpoint": "vendors.list",
+    "status": 200,
+    "queries": 2,
+    "sql_ms": 239.5,
+    "wall_ms": 259.0,
+    "bytes": 4526,
+    "maxrows": 17
+  },
+  {
+    "endpoint": "products.list",
+    "status": 200,
+    "queries": 2,
+    "sql_ms": 214.8,
+    "wall_ms": 241.4,
+    "bytes": 27278,
+    "maxrows": 100
+  },
+  {
+    "endpoint": "payments.summary",
+    "status": 200,
+    "queries": 4,
+    "sql_ms": 344.8,
+    "wall_ms": 376.0,
+    "bytes": 3930,
+    "maxrows": 16
+  },
+  {
+    "endpoint": "dashboard.countries",
+    "status": 200,
+    "queries": 2,
+    "sql_ms": 78.3,
+    "wall_ms": 171.3,
+    "bytes": 3937,
+    "maxrows": 13
+  },
+  {
+    "endpoint": "dashboard.summary",
+    "status": 200,
+    "queries": 5,
+    "sql_ms": 247.3,
+    "wall_ms": 269.4,
+    "bytes": 520,
+    "maxrows": 0
+  }
+]

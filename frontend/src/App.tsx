@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AppLayout } from '@/layouts/AppLayout';
 import { RequireAuth } from '@/routes/RequireAuth';
+import { RequireRole } from '@/routes/RequireRole';
 import { PageSkeleton } from '@/components/common/States';
 
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
@@ -16,6 +17,8 @@ const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'));
 const DataQualityPage = lazy(() => import('@/pages/DataQualityPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const UsersPage = lazy(() => import('@/pages/UsersPage'));
+const IntegrationsPage = lazy(() => import('@/pages/IntegrationsPage'));
 
 /** Redirect a legacy top-level route to its analytics tab, preserving any query string. */
 function LegacyTabRedirect({ tab }: { tab: string }) {
@@ -55,7 +58,16 @@ export default function App() {
           {/* «سجل الملفات» is now merged into the upload page — keep old links working. */}
           <Route path="/imports" element={<Navigate to="/upload" replace />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route
+            path="/users"
+            element={
+              <RequireRole roles={['admin']}>
+                <UsersPage />
+              </RequireRole>
+            }
+          />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/integrations" element={<IntegrationsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

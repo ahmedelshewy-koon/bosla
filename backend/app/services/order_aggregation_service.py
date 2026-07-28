@@ -18,6 +18,7 @@ from app.core.constants import (
 )
 from app.services import data_quality_service as dq
 from app.services.row_processor import CanonicalRow
+from app.utils.country import country_from_phone
 from app.utils.payment import is_loyalty_points_payment
 
 
@@ -68,6 +69,9 @@ class AggregatedOrder:
     calculation_warning: str | None
     source_file: str | None
     source_sheet: str | None
+    # ISO alpha-2 country of the buyer, derived from the phone prefix of the
+    # customer key ("XX" = unknown country, None = no customer identity).
+    country_code: str | None = None
     items: list[AggregatedItem] = dc_field(default_factory=list)
     source_row_indices: list[int] = dc_field(default_factory=list)
 
@@ -215,10 +219,23 @@ def _build_order(
         profit_source = ValueSource.POINTS.value
         warning = warning or "طلب مدفوع بنقاط الولاء — لا توجد قيمة نقدية"
 
+    customer_key = next((r.customer_key for r in group if r.customer_key), None)
+    # Country attribution (section 12): the customer key IS the normalized mobile
+    # whenever a phone was present (mobile-first key priority in row_processor);
+    # identity keys (id:/name:/user:) carry no phone → UNKNOWN ("XX"). Orders with
+    # no customer identity at all get no country (NULL). This mirrors the legacy
+    # Python-side resolution formerly done in analytics_service._keys_for_country.
+    country_code = (
+        None
+        if customer_key is None
+        else country_from_phone(customer_key if customer_key.isdigit() else None).code
+    )
+
     order = AggregatedOrder(
         order_number=head.order_number,
         reference_number=next((r.reference_number for r in group if r.reference_number), None),
-        customer_key=next((r.customer_key for r in group if r.customer_key), None),
+        customer_key=customer_key,
+        country_code=country_code,
         created_at_original=head.created_at_original,
         created_at_parsed=next((r.created_at_parsed for r in group if r.created_at_parsed), None),
         has_valid_time=any(r.has_valid_time for r in group),

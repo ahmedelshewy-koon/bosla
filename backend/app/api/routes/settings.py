@@ -9,11 +9,12 @@ from app.core.config import settings as app_settings
 from app.core.constants import OrderStatus
 from app.core.exceptions import NotFoundError
 from app.database.session import get_db
+from app.models.employee import Employee
 from app.models.mapping_template import MappingTemplate
 from app.models.status_mapping import StatusMapping
 from app.models.user import User
 from app.schemas.common import ok
-from app.schemas.imports import MappingTemplateRequest, StatusMappingRequest
+from app.schemas.imports import EmployeeRequest, MappingTemplateRequest, StatusMappingRequest
 
 router = APIRouter()
 
@@ -86,6 +87,33 @@ def delete_template(template_id: int, db: Session = Depends(get_db), user: User 
     row = db.get(MappingTemplate, template_id)
     if not row:
         raise NotFoundError("لم يتم العثور على القالب.", "Template not found.")
+    db.delete(row)
+    db.commit()
+    return ok({"deleted": True})
+
+
+# --- Employees (label only — selectable on the shift-window report; see app.models.employee) ---
+@router.get("/employees")
+def list_employees(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.execute(select(Employee).order_by(Employee.name)).scalars().all()
+    return ok([{"id": r.id, "name": r.name} for r in rows])
+
+
+@router.post("/employees")
+def create_employee(body: EmployeeRequest, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    existing = db.execute(select(Employee).where(Employee.name == body.name)).scalar_one_or_none()
+    if not existing:
+        existing = Employee(name=body.name)
+        db.add(existing)
+        db.commit()
+    return ok({"id": existing.id, "name": existing.name})
+
+
+@router.delete("/employees/{employee_id}")
+def delete_employee(employee_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    row = db.get(Employee, employee_id)
+    if not row:
+        raise NotFoundError("لم يتم العثور على الموظف.", "Employee not found.")
     db.delete(row)
     db.commit()
     return ok({"deleted": True})

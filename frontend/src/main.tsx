@@ -6,10 +6,14 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './lib/i18n';
 import './index.css';
+import { useAuthStore } from './stores/auth';
 import { useThemeStore } from './stores/theme';
 
 // Apply persisted theme before first paint.
 useThemeStore.getState().apply();
+
+// Attempt cookie-based session restoration before the router decides anything.
+void useAuthStore.getState().restore();
 
 const queryClient = new QueryClient({
   defaultOptions: {

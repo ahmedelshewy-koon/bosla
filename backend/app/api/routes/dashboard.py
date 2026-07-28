@@ -9,7 +9,7 @@ from app.models.user import User
 from app.schemas.common import ok
 from app.schemas.filters import AnalyticsFilter, analytics_filter_params
 from app.services import analytics_service as az
-from app.services import customer_analytics, insights_service
+from app.services import customer_analytics
 
 router = APIRouter()
 
@@ -75,9 +75,3 @@ def countries(f: AnalyticsFilter = Depends(analytics_filter_params),
               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Per-country purchasing statistics inferred from the customer phone number."""
     return ok(az.countries(db, f))
-
-
-@router.get("/alerts")
-def alerts(f: AnalyticsFilter = Depends(analytics_filter_params),
-           db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return ok(insights_service.alerts(db, f))

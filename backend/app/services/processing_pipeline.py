@@ -10,7 +10,7 @@ The import service consumes ``ProcessingResult`` and persists it in bulk.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
 from datetime import datetime
 
 from app.services import data_quality_service as dq

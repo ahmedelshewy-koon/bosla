@@ -5,30 +5,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { setLanguage } from '@/lib/i18n';
 import i18n from '@/lib/i18n';
+import { resolveTitleKey } from '@/lib/routeTitles';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
-
-const TITLES: Record<string, string> = {
-  '/dashboard': 'nav.dashboard',
-  '/upload': 'nav.upload',
-  '/orders': 'nav.orders',
-  '/incomplete': 'nav.incomplete',
-  '/data-quality': 'nav.dataQuality',
-  '/reports': 'nav.reports',
-  '/settings': 'nav.settings',
-};
-
-const ANALYTICS_TABS = new Set(['customers', 'vendors', 'products', 'payments', 'countries']);
-
-function resolveTitleKey(pathname: string): string {
-  if (TITLES[pathname]) return TITLES[pathname];
-  if (pathname.startsWith('/orders/')) return 'nav.orders';
-  if (pathname.startsWith('/analytics')) {
-    const tab = pathname.split('/')[2];
-    return ANALYTICS_TABS.has(tab) ? `nav.${tab}` : 'nav.analytics';
-  }
-  return 'nav.dashboard';
-}
 
 export function Header({
   onToggleSidebar,

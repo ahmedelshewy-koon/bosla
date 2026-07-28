@@ -138,7 +138,7 @@ export default function UploadPage() {
             <input
               ref={fileInput}
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept=".xlsx,.csv"
               className="hidden"
               onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
             />

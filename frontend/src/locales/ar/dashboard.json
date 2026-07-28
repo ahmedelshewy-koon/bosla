@@ -36,7 +36,6 @@
     "incompleteAlerts": "تنبيهات الطلبات غير المكتملة",
     "qualityWarnings": "تحذيرات جودة البيانات",
     "recentOrders": "أحدث الطلبات",
-    "insights": "رؤى وفرص",
     "profitTrend": "اتجاه الربح",
     "customerGrowth": "نمو العملاء"
   },
@@ -46,6 +45,9 @@
     "weekly": "أسبوع",
     "monthly": "شهر",
     "yearly": "سنة"
+  },
+  "period": {
+    "now": "الآن"
   },
   "comparison": { "vsPrevious": "مقارنة بالفترة السابقة", "growth": "النمو" },
   "overview": {

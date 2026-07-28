@@ -18,7 +18,6 @@ from app.core.constants import ImportStatus
 from app.database.session import SessionLocal
 from app.models.imports import Import
 from app.services import fingerprint, import_service
-from app.services.column_mapper import suggest_mapping
 
 HEADERS = [
     "Created At", "Order Number", "Order Status", "User Name", "Vendor Name",
@@ -130,7 +129,7 @@ def generate_file(path: Path) -> None:
     ws = wb.active
     ws.title = "Sales"
     # A report title + blank row before the header, to exercise header detection.
-    ws.append(["تقرير المبيعات - نماء"])
+    ws.append(["تقرير المبيعات - بوصلة"])
     ws.append([])
     ws.append(HEADERS)
     for row in _rows():
@@ -143,12 +142,12 @@ def generate_and_import() -> None:
     try:
         upload_dir = Path(import_service.settings.UPLOAD_DIR)
         upload_dir.mkdir(parents=True, exist_ok=True)
-        stored = "demo_namaa.xlsx"
+        stored = "demo_bosla.xlsx"
         path = upload_dir / stored
         generate_file(path)
 
         imp = Import(
-            original_filename="نماء - بيانات تجريبية.xlsx",
+            original_filename="بوصلة - بيانات تجريبية.xlsx",
             stored_filename=stored,
             file_hash=fingerprint.file_hash(str(path)),
             file_size=path.stat().st_size,

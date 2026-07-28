@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { extractError } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
@@ -8,8 +8,9 @@ import { useAuthStore } from '@/stores/auth';
 export default function LoginPage() {
   const { t } = useTranslation('pages');
   const navigate = useNavigate();
+  const location = useLocation();
   const login = useAuthStore((s) => s.login);
-  const [email, setEmail] = useState('admin@namaa.local');
+  const [email, setEmail] = useState('admin@bosla.local');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -20,7 +21,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/dashboard');
+      // Return to the page the user originally wanted — internal paths only.
+      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+      navigate(from && from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard');
     } catch (err) {
       setError(extractError(err));
     } finally {
@@ -50,7 +53,7 @@ export default function LoginPage() {
           <button className="btn-primary w-full" disabled={loading}>
             {loading ? '...' : t('login.submit')}
           </button>
-          <p className="text-center text-xs text-text-muted">admin@namaa.local · Admin@12345</p>
+          <p className="text-center text-xs text-text-muted">admin@bosla.local · Admin@12345</p>
         </form>
       </div>
     </div>

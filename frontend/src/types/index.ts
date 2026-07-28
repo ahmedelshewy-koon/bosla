@@ -237,11 +237,176 @@ export interface ImportRow {
   created_at: string;
 }
 
+export interface ShiftBrandRow {
+  brand_name: string;
+  total_orders: number;
+  total_coins: number;
+}
+
+export interface ShiftDailyRow {
+  day: string;
+  total_orders: number;
+  total_coins: number;
+}
+
+export interface ShiftOrderRow {
+  id: number;
+  order_number: string | null;
+  created_at: string | null;
+  brands: string[];
+  total_coins: number;
+  item_count: number;
+  order_total: number;
+  status_normalized: OrderStatus;
+  payment_brand: string | null;
+}
+
+export interface ShiftFilters {
+  date_from: string;
+  date_to: string;
+  time_from: string;
+  time_to: string;
+  import_id?: number;
+  brand_name?: string;
+  user_name?: string;
+}
+
+export interface EmployeeRow {
+  id: number;
+  name: string;
+}
+
+export type IntegrationProvider = 'ga4' | 'google_search_console' | 'whatsapp';
+export type IntegrationStatus =
+  | 'connected'
+  | 'not_connected'
+  | 'needs_setup'
+  | 'needs_property_selection'
+  | 'coming_soon';
+
+export interface IntegrationRow {
+  provider: IntegrationProvider;
+  category: string;
+  implemented: boolean;
+  status: IntegrationStatus;
+  enabled: boolean;
+  account_identifier: string | null;
+  last_tested_at: string | null;
+  last_success_at: string | null;
+  last_error: string | null;
+  updated_at: string | null;
+}
+
+// ---- GA4 OAuth reporting integration ----
+export interface Ga4Status {
+  provider: 'ga4';
+  status: IntegrationStatus;
+  enabled: boolean;
+  google_account_email: string | null;
+  ga4_account_id: string | null;
+  ga4_property_id: string | null;
+  site_domain: string | null;
+  last_tested_at: string | null;
+  last_success_at: string | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+  updated_at: string | null;
+}
+
+export interface Ga4Property {
+  account_id: string;
+  account_name: string;
+  property_id: string;
+  property_name: string;
+  site_domain: string | null;
+  suggested: boolean;
+}
+
+export interface Ga4TestResult {
+  provider: 'ga4';
+  ok: boolean;
+  status: IntegrationStatus;
+  tested_at: string;
+  message_code: 'connection_ok' | 'connection_failed';
+}
+
+// ---- Site Analytics (GA4 Data API reports) ----
+export interface SiteAnalyticsFilters {
+  date_from: string;
+  date_to: string;
+  compare?: boolean;
+}
+
+export interface MetricComparison {
+  current: number;
+  previous: number | null;
+  difference: number | null;
+  growth_pct: number | null;
+}
+
+export interface SiteOverview {
+  date_from: string;
+  date_to: string;
+  compare: boolean;
+  users: MetricComparison;
+  new_users: MetricComparison;
+  sessions: MetricComparison;
+  engagement_rate: MetricComparison;
+  views: MetricComparison;
+}
+
+export interface SiteRealtime {
+  active_users: number;
+}
+
+export interface Ga4Row {
+  dimensions: Record<string, string>;
+  metrics: Record<string, number>;
+}
+
+export interface FunnelStep {
+  name: string;
+  event_name: string;
+  count: number;
+  drop_off_pct: number | null;
+}
+
+export interface SitePurchasesRevenue {
+  date_from: string;
+  date_to: string;
+  compare: boolean;
+  transactions: MetricComparison;
+  revenue: MetricComparison;
+  average_revenue: MetricComparison;
+}
+
+export interface ReconciledOrder {
+  order_number: string;
+  bosla_total: number | null;
+  ga4_revenue: number | null;
+  difference: number | null;
+  source_medium: string | null;
+}
+
+export interface SiteReconciliation {
+  date_from: string;
+  date_to: string;
+  matched_count: number;
+  missing_from_ga4_count: number;
+  missing_from_bosla_count: number;
+  revenue_diff_count: number;
+  matched: ReconciledOrder[];
+  missing_from_ga4: ReconciledOrder[];
+  missing_from_bosla: ReconciledOrder[];
+  conversion_by_source: Ga4Row[];
+}
+
 export interface Filters {
   date_from?: string;
   date_to?: string;
   customer_key?: string;
   vendor_name?: string;
+  brand_name?: string;
   product_name?: string;
   order_status?: string;
   payment_method?: string;

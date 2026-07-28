@@ -3,7 +3,10 @@ import {
   AlertTriangle,
   Banknote,
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   Receipt,
+  RotateCcw,
   ShoppingCart,
   Sparkles,
   TrendingUp,
@@ -20,8 +23,15 @@ import { ExportButtons } from '@/components/common/ExportButtons';
 import { FilterBar } from '@/components/common/FilterBar';
 import { GrowthPill, KpiCard, type Accent } from '@/components/common/KpiCard';
 import { KpiSkeleton, NoDataState } from '@/components/common/States';
-import { StatusBadge } from '@/components/common/StatusBadge';
-import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils';
+import {
+  anchorInputValue,
+  formatPeriodLabel,
+  parseAnchorInput,
+  periodRange,
+  shiftAnchor,
+  type TrendScope,
+} from '@/lib/trendPeriod';
+import { formatCurrency, formatNumber } from '@/lib/utils';
 import { useFilterStore } from '@/stores/filters';
 import type { Filters, GrowthMetric } from '@/types';
 
@@ -30,13 +40,18 @@ export default function DashboardPage() {
   const isAr = i18n.language.startsWith('ar');
   const navigate = useNavigate();
   const applied = useFilterStore((s) => s.applied);
-  const [groupBy, setGroupBy] = useState('daily');
+  const [trendScope, setTrendScope] = useState<TrendScope>('daily');
+  const [trendAnchor, setTrendAnchor] = useState(() => new Date());
   const [productRank, setProductRank] = useState<RankBy>('spending');
   const [customerRank, setCustomerRank] = useState<RankBy>('spending');
 
   const imports = useQuery({ queryKey: ['imports-count'], queryFn: () => importsApi.list(1) });
   const summary = useQuery({ queryKey: ['dash-summary', applied], queryFn: () => dashboardApi.summary(applied) });
-  const trends = useQuery({ queryKey: ['dash-trends', applied, groupBy], queryFn: () => dashboardApi.trends(applied, groupBy) });
+  const trendPeriod = periodRange(trendScope, trendAnchor);
+  const trends = useQuery({
+    queryKey: ['dash-trends', applied, trendPeriod.date_from, trendPeriod.date_to, trendPeriod.group_by],
+    queryFn: () => dashboardApi.trends({ ...applied, date_from: trendPeriod.date_from, date_to: trendPeriod.date_to }, trendPeriod.group_by),
+  });
   const productSales = useQuery({ queryKey: ['dash-product-sales', applied], queryFn: () => dashboardApi.products(applied, 8, 'sales') });
   const brands = useQuery({ queryKey: ['dash-brands', applied], queryFn: () => dashboardApi.payments(applied, 'payment_brand') });
   const products = useQuery({
@@ -47,7 +62,6 @@ export default function DashboardPage() {
     queryKey: ['dash-customers', applied, customerRank],
     queryFn: () => dashboardApi.customers(applied, customerRank === 'orders' ? 'most_orders' : 'top_spending'),
   });
-  const alerts = useQuery({ queryKey: ['dash-alerts', applied], queryFn: () => dashboardApi.alerts(applied) });
   const countries = useQuery({ queryKey: ['dash-countries', applied], queryFn: () => dashboardApi.countries(applied) });
 
   const hasImports = (imports.data?.total ?? 0) > 0;
@@ -169,16 +183,21 @@ export default function DashboardPage() {
         title={t('dashboard:sections.salesTrend')}
         action={
           <div className="flex gap-1">
-            {['hourly', 'daily', 'weekly', 'monthly', 'yearly'].map((g) => (
-              <button key={g} className={`btn-outline px-2 py-1 text-xs ${groupBy === g ? 'border-primary text-primary' : ''}`} onClick={() => setGroupBy(g)}>
+            {(['hourly', 'daily', 'weekly', 'monthly', 'yearly'] as TrendScope[]).map((g) => (
+              <button
+                key={g}
+                className={`btn-outline px-2 py-1 text-xs ${trendScope === g ? 'border-primary text-primary' : ''}`}
+                onClick={() => setTrendScope(g)}
+              >
                 {t(`dashboard:grouping.${g}`)}
               </button>
             ))}
           </div>
         }
       >
+        <TrendPeriodNav scope={trendScope} anchor={trendAnchor} onChange={setTrendAnchor} />
         <TrendChart
-          data={(trends.data?.series ?? []).map((p) => ({ ...p, label: p.period?.slice(0, 10) }))}
+          data={(trends.data?.series ?? []).map((p) => ({ ...p, label: p.period ? formatPeriodLabel(p.period, trendPeriod.group_by) : '' }))}
           xKey="label"
           series={[
             { key: 'sales', name: t('dashboard:kpi.totalSales'), color: CHART_COLORS[0] },
@@ -238,19 +257,6 @@ export default function DashboardPage() {
           />
         </SectionCard>
       </div>
-
-      {alerts.data?.insights && alerts.data.insights.length > 0 && (
-        <SectionCard title={t('dashboard:sections.insights')}>
-          <ul className="space-y-2">
-            {alerts.data.insights.map((ins, i) => (
-              <li key={i} className="flex items-start gap-2 rounded-xl bg-primary-light/50 px-3 py-2 text-sm text-text-main">
-                <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                {ins.message_ar}
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
-      )}
     </div>
   );
 }
@@ -295,6 +301,42 @@ function PerformanceSummary({ cmp }: { cmp: Record<string, GrowthMetric> }) {
         <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden />
         <span>{insight}</span>
       </div>
+    </div>
+  );
+}
+
+// Period navigator for the sales-trend chart — lets the user step through
+// (or jump straight to) the specific day/week/month/... that the currently
+// selected scope drills into. Input type follows the scope: a plain date for
+// day/week, a month picker for month, a year number for year, and an hour
+// picker (datetime-local, snapped to the hour) for hour.
+function TrendPeriodNav({ scope, anchor, onChange }: { scope: TrendScope; anchor: Date; onChange: (d: Date) => void }) {
+  const { t } = useTranslation(['dashboard', 'common']);
+  const step = (dir: 1 | -1) => onChange(shiftAnchor(scope, anchor, dir));
+  const inputType = scope === 'yearly' ? 'number' : scope === 'monthly' ? 'month' : scope === 'hourly' ? 'datetime-local' : 'date';
+
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+      <button className="btn-outline px-2 py-1" onClick={() => step(-1)} aria-label={t('common:actions.previous')}>
+        <ChevronRight className="h-3.5 w-3.5" />
+      </button>
+      <input
+        type={inputType}
+        step={inputType === 'datetime-local' ? 3600 : undefined}
+        className="input w-auto py-1 text-xs"
+        value={anchorInputValue(scope, anchor)}
+        onChange={(e) => {
+          const parsed = parseAnchorInput(scope, e.target.value);
+          if (parsed) onChange(parsed);
+        }}
+      />
+      <button className="btn-outline px-2 py-1" onClick={() => step(1)} aria-label={t('common:actions.next')}>
+        <ChevronLeft className="h-3.5 w-3.5" />
+      </button>
+      <button className="btn-outline px-2 py-1" onClick={() => onChange(new Date())}>
+        <RotateCcw className="h-3.5 w-3.5" />
+        {t('dashboard:period.now')}
+      </button>
     </div>
   );
 }

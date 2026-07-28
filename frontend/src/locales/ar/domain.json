@@ -14,9 +14,25 @@
     "MEDIUM": "متوسطة",
     "LOW": "منخفضة"
   },
+  "integrationStatus": {
+    "connected": "متصل",
+    "not_connected": "غير متصل",
+    "needs_setup": "يحتاج إلى إعداد",
+    "needs_property_selection": "بحاجة لاختيار الخاصية",
+    "coming_soon": "قريبًا"
+  },
+  "ga4Errors": {
+    "missing_params": "رابط الموافقة من Google كان غير مكتمل.",
+    "ga4_invalid_state": "رابط الربط غير صالح أو تم استخدامه مسبقًا.",
+    "ga4_state_expired": "انتهت صلاحية طلب الربط. حاول مجددًا.",
+    "ga4_oauth_exchange_failed": "تعذر إتمام الربط مع Google.",
+    "ga4_no_refresh_token": "لم يمنح Google صلاحية دائمة. أعد المحاولة والموافقة على الإذن.",
+    "refresh_failed": "تعذر تجديد الاتصال بحساب Google. يرجى إعادة الربط.",
+    "decrypt_failed": "الاتصال المخزّن مع Google لم يعد صالحًا. يرجى إعادة الربط."
+  },
   "suggestionReason": {
     "declining_sales": "مبيعات متراجعة",
-    "high_margin_low_volume": "هامش مرتفع، مبيعات منخفضة",
+    "high_margin_low_volume": "ربح مرتفع، مبيعات منخفضة",
     "top_seller_momentum": "أفضل مبيعًا"
   },
   "fields": {
@@ -25,6 +41,7 @@
     "order_status": "حالة الطلب",
     "user_name": "اسم المستخدم",
     "vendor_name": "اسم المورد",
+    "brand_name": "البراند",
     "product_name": "اسم المنتج",
     "payment_method": "طريقة الدفع",
     "payment_type": "نوع الدفع",

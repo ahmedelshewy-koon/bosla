@@ -14,12 +14,16 @@
     "products": "المنتجات",
     "payments": "وسائل الدفع",
     "countries": "الدول",
+    "employees": "الموظفين",
+    "site": "تحليلات الموقع",
     "incomplete": "الطلبات غير المكتملة",
     "suggestions": "مقترحات العروض",
     "dataQuality": "جودة البيانات",
     "imports": "سجل الملفات",
     "reports": "التقارير",
-    "settings": "الإعدادات"
+    "users": "المستخدمون",
+    "settings": "الإعدادات",
+    "integrations": "التكاملات"
   },
   "actions": {
     "filters": "الفلاتر",

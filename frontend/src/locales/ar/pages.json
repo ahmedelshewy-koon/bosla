@@ -1,9 +1,53 @@
 {
+  "jobs": {
+    "export": "تصدير",
+    "backgroundExport": "تصدير في الخلفية",
+    "backgroundExportHint": "يُنشأ التقرير في الخلفية — تابع عملك ونزّله عند جهوزيته.",
+    "queued": "تمت جدولة التصدير. سيظهر في الشريط عند جهوزيته.",
+    "status": {
+      "queued": "في الانتظار",
+      "running": "جارٍ المعالجة…",
+      "completed": "جاهز",
+      "failed": "فشل",
+      "cancelled": "أُلغي"
+    }
+  },
+  "users": {
+    "title": "إدارة المستخدمين",
+    "listTitle": "المستخدمون",
+    "addUser": "إضافة مستخدم",
+    "editUser": "تعديل المستخدم",
+    "name": "الاسم",
+    "email": "البريد الإلكتروني",
+    "role": "الدور",
+    "status": "الحالة",
+    "created": "تاريخ الإنشاء",
+    "actions": "إجراءات",
+    "active": "نشط",
+    "inactive": "غير نشط",
+    "allRoles": "كل الأدوار",
+    "allStatuses": "كل الحالات",
+    "searchPlaceholder": "ابحث بالاسم أو البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "newPassword": "كلمة المرور الجديدة",
+    "passwordHint": "٨ أحرف على الأقل وتحتوي على حرف ورقم.",
+    "resetPassword": "إعادة تعيين كلمة المرور",
+    "resetPasswordFor": "عيّن كلمة مرور جديدة للمستخدم {{name}}.",
+    "revokeSessions": "إنهاء الجلسات",
+    "activate": "تفعيل",
+    "deactivate": "إلغاء التفعيل",
+    "confirmDeactivate": "إلغاء تفعيل {{name}}؟ سيتم إنهاء جلساته النشطة.",
+    "createdSuccess": "تم إنشاء المستخدم.",
+    "updatedSuccess": "تم تحديث المستخدم.",
+    "resetSuccess": "تمت إعادة تعيين كلمة المرور وإنهاء جلسات المستخدم.",
+    "revokedSuccess": "تم إنهاء الجلسات.",
+    "roles": { "admin": "مدير", "analyst": "محلل", "viewer": "مشاهد" }
+  },
   "upload": {
     "title": "رفع ملف المبيعات",
     "dropzone": "اسحب الملف هنا أو اضغط للاختيار",
     "browse": "اختيار ملف",
-    "accepted": "الأنواع المدعومة: xlsx و xls و csv — الحد الأقصى 50 ميجابايت",
+    "accepted": "الأنواع المدعومة: xlsx و csv — الحد الأقصى 50 ميجابايت (احفظ ملفات xls القديمة بصيغة xlsx أولًا)",
     "steps": {
       "file": "اختيار الملف",
       "sheet": "اختيار ورقة العمل",
@@ -103,7 +147,35 @@
     "firstPurchase": "أول عملية شراء",
     "lastPurchase": "آخر عملية شراء",
     "segment": "حالة العميل",
-    "avgDaysBetween": "متوسط الأيام بين عمليات الشراء"
+    "avgDaysBetween": "متوسط الأيام بين عمليات الشراء",
+    "lifecycle": {
+      "title": "دورة حياة العملاء",
+      "new": "عملاء جدد",
+      "newFiltered": "جدد على النطاق المحدد",
+      "existing": "عملاء حاليون",
+      "reactivated": "عائدون بعد انقطاع",
+      "retained": "محتفظ بهم",
+      "lost": "مفقودون",
+      "retention": "نسبة الاحتفاظ",
+      "churn": "نسبة الفقد",
+      "active": "نشطون",
+      "inactive": "غير نشطين",
+      "revenueAtRisk": "إيراد معرض للفقد",
+      "gapLabel": "فجوة العودة",
+      "inactivityLabel": "مدة عدم النشاط",
+      "days": "يوم",
+      "scope": "نطاق التصنيف",
+      "scope_global": "السجل الكامل",
+      "scope_filtered": "ضمن الفلاتر",
+      "trendTitle": "الجدد مقابل الحاليين والعائدين (شهريًا)",
+      "retentionTitle": "الاحتفاظ مقابل الفقد (شهريًا)",
+      "movementsTitle": "قائمة العملاء",
+      "search": "بحث بالاسم أو الجوال",
+      "prevLastPurchase": "آخر شراء سابق",
+      "returnDate": "تاريخ العودة",
+      "gapDays": "الفجوة (يوم)",
+      "revenue": "الإيراد"
+    }
   },
   "vendors": { "title": "الموردون", "salesShare": "نسبة المساهمة في المبيعات", "completionRate": "معدل الاكتمال", "productCount": "عدد المنتجات" },
   "products": { "title": "المنتجات", "avgPrice": "متوسط سعر البيع", "salesShare": "نسبة المساهمة في المبيعات" },
@@ -149,6 +221,19 @@
     "byCountry": "التفصيل حسب الدولة",
     "profitMargin": "هامش الربح"
   },
+  "employees": {
+    "title": "الموظفين",
+    "filterTitle": "فلتر اليوم والوقت",
+    "timeFrom": "من الساعة",
+    "timeTo": "إلى الساعة",
+    "promptApply": "حدد المدى الزمني ونطاق الوقت ثم اضغط «تطبيق الفلاتر» لعرض الطلبات.",
+    "coinsByBrand": "الكوينز حسب البراند",
+    "brandBreakdown": "تفصيل البراندات",
+    "dailyBreakdown": "التقرير اليومي",
+    "totalCoins": "إجمالي الكوينز",
+    "employee": "الموظف",
+    "shiftFor": "شفت: {{name}}"
+  },
   "imports": {
     "title": "سجل الملفات",
     "fileName": "اسم الملف",
@@ -184,7 +269,86 @@
     "mappingTemplates": "قوالب ربط الأعمدة",
     "originalValue": "القيمة الأصلية",
     "normalizedStatus": "الحالة المصنفة",
-    "addMapping": "إضافة تعيين"
+    "addMapping": "إضافة تعيين",
+    "employees": "الموظفون",
+    "employeeName": "اسم الموظف",
+    "addEmployee": "إضافة موظف"
+  },
+  "integrations": {
+    "title": "التكاملات",
+    "subtitle": "اربط أدوات خارجية ببوصلة. في هذه المرحلة تم تفعيل Google Analytics 4 بالكامل فقط — باقي التكاملات قريبًا.",
+    "categories": { "analytics": "تحليلات", "messaging": "مراسلة" },
+    "comingSoonHint": "هذا التكامل غير متاح بعد. لا يوجد حساب متصل ولا تتم مشاركة أي بيانات.",
+    "viewOnlyHint": "المدراء فقط يمكنهم إعداد التكاملات أو اختبارها أو فصلها.",
+    "lastTested": "آخر اختبار",
+    "lastUpdated": "آخر تحديث",
+    "lastError": "آخر خطأ",
+    "actions": { "test": "اختبار الإعداد", "disconnect": "فصل التكامل" },
+    "providers": {
+      "ga4": {
+        "name": "Google Analytics 4",
+        "description": "يقرأ بيانات التحليلات من موقع متجر Ish7an عبر واجهة Google — بوصلة لا تتتبع نفسها."
+      },
+      "google_search_console": {
+        "name": "Google Search Console",
+        "description": "بيانات أداء البحث والفهرسة للموقع العام."
+      },
+      "whatsapp": {
+        "name": "WhatsApp Business Cloud API",
+        "description": "إرسال رسائل الطلبات والدعم للعملاء عبر واتساب."
+      }
+    },
+    "ga4": {
+      "connect": "ربط حساب Google",
+      "reconnect": "إعادة ربط حساب Google",
+      "connectedSuccess": "تم ربط حساب Google. الآن اختر خاصية GA4 المطلوب عرض بياناتها.",
+      "connectError": "تعذر ربط حساب Google.",
+      "propertySelectedSuccess": "تم اختيار خاصية GA4. تحليلات الموقع جاهزة الآن.",
+      "disconnectedSuccess": "تم فصل Google Analytics 4.",
+      "selectPropertyHint": "اختر خاصية GA4 الخاصة بـ ish7an.kounworld.com — الخيار المقترح مُميّز.",
+      "noProperties": "لم يتم العثور على أي خاصية GA4 في حساب Google هذا.",
+      "suggested": "مقترح",
+      "confirmProperty": "استخدام هذه الخاصية",
+      "googleAccount": "حساب Google",
+      "siteDomain": "نطاق الموقع",
+      "propertyId": "معرّف الخاصية",
+      "lastSync": "آخر مزامنة",
+      "testMessages": {
+        "connection_ok": "تم التحقق من الاتصال — GA4 متاح.",
+        "connection_failed": "تعذر الوصول إلى GA4 بالاتصال المخزّن."
+      }
+    }
+  },
+  "siteAnalytics": {
+    "title": "تحليلات الموقع",
+    "subtitle": "تقارير Google Analytics 4 لمتجر Ish7an — للقراءة فقط، ومحسوبة بالكامل من الخادم.",
+    "notConnected": "لم يتم ربط Google Analytics 4 بعد، أو لم يتم اختيار خاصية.",
+    "goToIntegrations": "الانتقال إلى التكاملات",
+    "realtimeUsers": "نشط الآن",
+    "filters": { "7d": "٧ أيام", "30d": "٣٠ يومًا", "90d": "٩٠ يومًا", "compare": "مقارنة بالفترة السابقة" },
+    "kpi": {
+      "users": "المستخدمون", "newUsers": "مستخدمون جدد", "sessions": "الجلسات", "engagementRate": "معدل التفاعل",
+      "views": "المشاهدات", "conversions": "التحويلات", "transactions": "المعاملات", "revenue": "الإيرادات",
+      "averageRevenue": "متوسط قيمة الطلب"
+    },
+    "sections": {
+      "acquisition": "الاكتساب (المصدر / الوسيط)", "campaigns": "الحملات", "countries": "الدول",
+      "devices": "الأجهزة", "topPages": "أهم الصفحات", "topProducts": "أهم المنتجات",
+      "funnel": "قمع التجارة الإلكترونية", "reconciliation": "مطابقة الطلبات (GA4 مقابل بوصلة)"
+    },
+    "dims": {
+      "sourceMedium": "المصدر / الوسيط", "campaign": "الحملة", "page": "الصفحة",
+      "itemsViewed": "عناصر تمت مشاهدتها", "itemsPurchased": "عناصر تم شراؤها"
+    },
+    "funnel": {
+      "sessions": "الجلسات", "product_views": "مشاهدات المنتج", "add_to_cart": "إضافة للسلة",
+      "checkouts": "بدء الدفع", "purchases": "إتمام الشراء"
+    },
+    "reconciliation": {
+      "matched": "طلبات مطابقة", "missingFromGa4": "غير موجودة في GA4", "missingFromBosla": "غير موجودة في بوصلة",
+      "revenueDiffs": "فروقات الإيرادات", "bySource": "التحويل حسب مصدر الزيارة", "purchases": "المشتريات",
+      "boslaTotal": "إجمالي بوصلة", "ga4Revenue": "إيرادات GA4", "difference": "الفرق"
+    }
   },
   "login": {
     "title": "تسجيل الدخول إلى بوصلة",

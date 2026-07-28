@@ -1,5 +1,5 @@
 # ==========================================================================
-# Namaa | نماء — Docker Compose stack
+# Bosla | بوصلة — Docker Compose stack
 #   db        PostgreSQL 16 with a persistent volume
 #   backend   FastAPI (uvicorn) — runs migrations then serves the API
 #   frontend  React app served by nginx (built from the Vite build)
@@ -7,18 +7,29 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: namaa_db
+    container_name: bosla_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-namaa}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-namaa_password}
-      POSTGRES_DB: ${POSTGRES_DB:-namaa}
+      POSTGRES_USER: ${POSTGRES_USER:-bosla}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bosla_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bosla}
     volumes:
-      - namaa_pgdata:/var/lib/postgresql/data
+      - bosla_pgdata:/var/lib/postgresql/data
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-namaa} -d ${POSTGRES_DB:-namaa}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bosla} -d ${POSTGRES_DB:-bosla}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: bosla_redis
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -27,22 +38,34 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: namaa_backend
+    container_name: bosla_backend
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-namaa}:${POSTGRES_PASSWORD:-namaa_password}@db:5432/${POSTGRES_DB:-namaa}
+      redis:
+        condition: service_healthy
+    environment: &backend_env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bosla}:${POSTGRES_PASSWORD:-bosla_password}@db:5432/${POSTGRES_DB:-bosla}
+      REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       UPLOAD_DIR: /app/storage/uploads
+      EXPORT_DIR: /app/storage/exports
       ENVIRONMENT: ${ENVIRONMENT:-production}
-      FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-admin@namaa.local}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+      FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-admin@bosla.local}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-Admin@12345}
       FIRST_ADMIN_NAME: ${FIRST_ADMIN_NAME:-مدير النظام}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-http://localhost:8000/api/integrations/ga4/oauth/callback}
+      GA4_TOKEN_ENCRYPTION_KEY: ${GA4_TOKEN_ENCRYPTION_KEY:-}
+      ISH7AN_GA4_DOMAIN: ${ISH7AN_GA4_DOMAIN:-ish7an.kounworld.com}
     volumes:
-      - namaa_uploads:/app/storage/uploads
+      - bosla_uploads:/app/storage/uploads
+      - bosla_exports:/app/storage/exports
     ports:
       - "8000:8000"
     # Runs migrations, seeds the bootstrap admin + status mappings, then serves.
@@ -51,13 +74,30 @@ services:
              python -m app.cli seed &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bosla_worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment: *backend_env
+    volumes:
+      - bosla_uploads:/app/storage/uploads
+      - bosla_exports:/app/storage/exports
+    command: sh -c "python -m app.worker"
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api}
-    container_name: namaa_frontend
+    container_name: bosla_frontend
     restart: unless-stopped
     depends_on:
       - backend
@@ -65,5 +105,6 @@ services:
       - "5173:80"
 
 volumes:
-  namaa_pgdata:
-  namaa_uploads:
+  bosla_pgdata:
+  bosla_uploads:
+  bosla_exports:

@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -23,7 +24,11 @@ from app.core.constants import (
     ImportStatus,
     OrderStatus,
 )
-from app.core.exceptions import ImportError_, NotFoundError, ValidationAppError
+from app.core.exceptions import (
+    DuplicateImportError,
+    NotFoundError,
+    ValidationAppError,
+)
 from app.models.audit_log import AuditLog
 from app.models.customer import Customer
 from app.models.data_quality import DataQualityIssue
@@ -32,11 +37,14 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.source_row import SourceRow
 from app.models.status_mapping import StatusMapping
-from app.services import excel_parser, fingerprint
+from app.services import excel_parser, fingerprint, upload_guard
 from app.services.column_mapper import suggest_mapping, validate_manual_mapping
 from app.services.processing_pipeline import ProcessingResult, run_pipeline
 
-ALLOWED_EXT = {"xlsx", "xls", "csv"}
+# Legacy .xls (OLE2) is intentionally unsupported: openpyxl only reads Office
+# Open XML (.xlsx). Users get bilingual guidance to re-save as .xlsx.
+ALLOWED_EXT = {"xlsx", "csv"}
+REJECTED_LEGACY_EXT = {"xls", "xlsb", "xlsm"}
 ALLOWED_MIME = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.ms-excel",
@@ -74,10 +82,19 @@ def stored_path(stored_filename: str) -> Path:
 # --------------------------------------------------------------------------- #
 def save_upload(db: Session, file: UploadFile, user_id: int | None) -> tuple[Import, Import | None]:
     ext = Path(file.filename or "").suffix.lower().lstrip(".")
+    if ext in REJECTED_LEGACY_EXT:
+        raise ValidationAppError(
+            "صيغ Excel القديمة (xls/xlsb/xlsm) غير مدعومة. "
+            "افتح الملف في Excel واحفظه بصيغة xlsx ثم أعد الرفع.",
+            "Legacy Excel formats (xls/xlsb/xlsm) are not supported. "
+            "Open the file in Excel, save it as .xlsx, and upload again.",
+            code="IMPORT_LEGACY_XLS",
+        )
     if ext not in ALLOWED_EXT:
         raise ValidationAppError(
-            "نوع الملف غير مدعوم. الأنواع المسموحة: xlsx و xls و csv.",
-            "Unsupported file type.", code="IMPORT_BAD_EXTENSION",
+            "نوع الملف غير مدعوم. الأنواع المسموحة: xlsx و csv.",
+            "Unsupported file type. Allowed types: xlsx and csv.",
+            code="IMPORT_BAD_EXTENSION",
         )
     if file.content_type and file.content_type not in ALLOWED_MIME:
         # Warn-only: extension already validated; some browsers mislabel MIME.
@@ -101,6 +118,13 @@ def save_upload(db: Session, file: UploadFile, user_id: int | None) -> tuple[Imp
                     "File too large.", code="IMPORT_TOO_LARGE",
                 )
             out.write(chunk)
+
+    # Content must match the claimed extension (magic bytes, zip-bomb guard).
+    try:
+        upload_guard.verify_upload(dest, ext)
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
 
     file_hash_value = fingerprint.file_hash(str(dest))
     imp = Import(
@@ -250,6 +274,67 @@ def confirm_import(
         db.commit()
         return {"status": "cancelled"}
 
+    # ------------------------------------------------------------------ #
+    # Concurrency guard (Track H).
+    # 1. Atomic claim: only ONE confirm can move this import into
+    #    PROCESSING — a concurrent confirm of the same import sees
+    #    rowcount 0 and gets a deterministic 409 instead of persisting
+    #    the same rows twice.
+    # 2. Same-hash guard: with the claim published, a *different* import
+    #    of the same file that is PROCESSING/COMPLETED blocks this one
+    #    unless the user explicitly chose replace/force/merge. On
+    #    PostgreSQL an advisory xact lock serialises claim+recheck so two
+    #    same-hash confirms cannot interleave; SQLite's single-writer
+    #    model gives the same effect for the atomic claim.
+    # ------------------------------------------------------------------ #
+    original_status = imp.status
+    claim = db.execute(
+        sa_update(Import)
+        .where(
+            Import.id == import_id,
+            Import.deleted_at.is_(None),
+            Import.status.notin_([ImportStatus.PROCESSING.value, ImportStatus.COMPLETED.value]),
+        )
+        .values(status=ImportStatus.PROCESSING.value, progress=10,
+                progress_stage="قراءة البيانات")
+    )
+    if (claim.rowcount or 0) == 0:
+        db.rollback()
+        raise DuplicateImportError(
+            "هذا الاستيراد قيد المعالجة أو مكتمل بالفعل.",
+            "This import is already being processed or completed.",
+            code="IMPORT_ALREADY_PROCESSING",
+        )
+
+    if db.bind.dialect.name == "postgresql":
+        # Serialise same-hash confirms until this transaction commits.
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(imp.file_hash))))
+
+    concurrent_dup = db.execute(
+        select(Import).where(
+            Import.file_hash == imp.file_hash,
+            Import.id != imp.id,
+            Import.deleted_at.is_(None),
+            Import.status.in_([ImportStatus.PROCESSING.value, ImportStatus.COMPLETED.value]),
+        ).order_by(Import.id.desc())
+    ).scalars().first()
+    allows_duplicate = duplicate_action in (
+        DuplicateAction.REPLACE.value, DuplicateAction.FORCE.value, DuplicateAction.MERGE.value,
+    )
+    if concurrent_dup is not None and not allows_duplicate:
+        # Release the claim and report a deterministic bilingual conflict.
+        db.execute(
+            sa_update(Import).where(Import.id == import_id)
+            .values(status=original_status, progress=0, progress_stage=None)
+        )
+        db.commit()
+        raise DuplicateImportError(
+            "يوجد استيراد آخر لنفس الملف قيد المعالجة أو مكتمل. "
+            "اختر استبداله أو الاستيراد رغم التكرار.",
+            "Another import of the same file is processing or completed. "
+            "Choose replace or force to continue.",
+        )
+
     # Replace a prior duplicate import (soft-delete it) before persisting.
     if duplicate_action == DuplicateAction.REPLACE.value:
         prior = fingerprint.find_duplicate(db, imp.file_hash, exclude_id=imp.id)
@@ -257,10 +342,8 @@ def confirm_import(
             _soft_delete(db, prior, user_id, reason="replaced")
             imp.duplicate_of_id = prior.id
 
-    imp.status = ImportStatus.PROCESSING.value
-    imp.progress = 10
-    imp.progress_stage = "قراءة البيانات"
-    db.commit()
+    db.commit()  # publish the claim (and release the advisory lock)
+    db.refresh(imp)
 
     result = _run(db, imp)
     imp.progress = 50
@@ -314,6 +397,7 @@ def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
             order_number=agg.order_number,
             reference_number=agg.reference_number,
             customer_key=agg.customer_key,
+            country_code=agg.country_code,
             created_at_original=agg.created_at_original,
             created_at_parsed=agg.created_at_parsed,
             has_valid_time=agg.has_valid_time,

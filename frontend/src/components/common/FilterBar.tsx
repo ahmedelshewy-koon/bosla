@@ -3,7 +3,7 @@ import { ChevronDown, Filter, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { dashboardApi, importsApi, vendorsApi } from '@/api/endpoints';
+import { dashboardApi, importsApi, productsApi, vendorsApi } from '@/api/endpoints';
 import { useFilterStore } from '@/stores/filters';
 import type { Filters } from '@/types';
 
@@ -50,6 +50,11 @@ export function FilterBar() {
   const { data: vendors } = useQuery({
     queryKey: ['filter-vendors'],
     queryFn: () => vendorsApi.list({}, 100),
+    staleTime: 5 * 60_000,
+  });
+  const { data: brands } = useQuery({
+    queryKey: ['filter-brands'],
+    queryFn: () => productsApi.brands(),
     staleTime: 5 * 60_000,
   });
   const { data: imports } = useQuery({
@@ -169,6 +174,8 @@ export function FilterBar() {
               options={STATUSES.map((s) => ({ value: s, label: t(`domain:status.${s}`) }))} />
             <Select label={t('domain:fields.vendor_name')} value={draft.vendor_name} onChange={(v) => setDraft({ vendor_name: v })}
               options={(vendors ?? []).map((v) => ({ value: v.vendor_name, label: v.vendor_name }))} />
+            <Select label={t('domain:fields.brand_name')} value={draft.brand_name} onChange={(v) => setDraft({ brand_name: v })}
+              options={(brands ?? []).map((b) => ({ value: b, label: b }))} />
             <Select label={t('nav.imports')} value={draft.import_id ? String(draft.import_id) : undefined} onChange={(v) => setDraft({ import_id: v ? Number(v) : undefined })}
               options={(imports?.items ?? []).map((i) => ({ value: String(i.id), label: i.original_filename }))} />
             <Select label={t('domain:fields.payment_brand')} value={draft.payment_brand} onChange={(v) => setDraft({ payment_brand: v })}

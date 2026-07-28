@@ -6,25 +6,36 @@ import type { ApiError } from '@/types';
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 120000,
+  // The refresh token travels in an HttpOnly cookie scoped to /api/auth.
+  withCredentials: true,
 });
 
-// Attach the access token to every request.
+// Attach the in-memory access token to every request.
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
+/** Endpoints that must never trigger a token refresh on 401. */
+const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout'];
+
 let refreshing: Promise<string | null> | null = null;
 
-// Transparent refresh on 401, then retry once.
+// Transparent refresh on 401: one refresh flight shared by all concurrent
+// 401s, each original request retried at most once, never for auth endpoints
+// themselves (prevents infinite loops).
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiError>) => {
     const original = error.config as (typeof error.config & { _retried?: boolean }) | undefined;
     const status = error.response?.status;
+    const url = original?.url ?? '';
 
-    if (status === 401 && original && !original._retried) {
+    const refreshable =
+      status === 401 && original && !original._retried && !NO_REFRESH.some((p) => url.includes(p));
+
+    if (refreshable) {
       original._retried = true;
       refreshing ??= useAuthStore
         .getState()
@@ -38,7 +49,8 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${newToken}`;
         return api(original);
       }
-      useAuthStore.getState().logout();
+      // refresh() already dropped the session to anonymous; RequireAuth
+      // will redirect to /login on the next render.
     }
     return Promise.reject(error);
   },
@@ -69,6 +81,11 @@ export async function patch<T>(url: string, body?: unknown): Promise<T> {
   return data.data as T;
 }
 
+export async function put<T>(url: string, body?: unknown): Promise<T> {
+  const { data } = await api.put(url, body);
+  return data.data as T;
+}
+
 export async function del<T>(url: string): Promise<T> {
   const { data } = await api.delete(url);
   return data.data as T;
@@ -77,5 +94,11 @@ export async function del<T>(url: string): Promise<T> {
 /** POST that returns a binary blob (for Excel/PDF exports). */
 export async function postBlob(url: string, params?: Record<string, unknown>): Promise<Blob> {
   const response = await api.post(url, null, { params, responseType: 'blob' });
+  return response.data as Blob;
+}
+
+/** GET that returns a binary blob (for completed background-job downloads). */
+export async function getBlob(url: string): Promise<Blob> {
+  const response = await api.get(url, { responseType: 'blob' });
   return response.data as Blob;
 }

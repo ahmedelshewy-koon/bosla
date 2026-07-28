@@ -16,12 +16,12 @@ export default {
         danger: '#DC2626',
         info: '#2563EB',
         // Semantic tokens driven by CSS variables (light/dark aware).
-        bg: 'var(--namaa-bg)',
-        card: 'var(--namaa-card)',
-        'card-border': 'var(--namaa-border)',
-        'text-main': 'var(--namaa-text)',
-        'text-muted': 'var(--namaa-text-muted)',
-        accent: 'var(--namaa-accent)',
+        bg: 'var(--bosla-bg)',
+        card: 'var(--bosla-card)',
+        'card-border': 'var(--bosla-border)',
+        'text-main': 'var(--bosla-text)',
+        'text-muted': 'var(--bosla-text-muted)',
+        accent: 'var(--bosla-accent)',
       },
       fontFamily: {
         sans: ['Cairo', 'IBM Plex Sans Arabic', 'system-ui', 'sans-serif'],

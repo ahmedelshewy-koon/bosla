@@ -21,7 +21,7 @@ import { formatNumber } from '@/lib/utils';
 
 export const CHART_COLORS = ['#6D28D9', '#2563EB', '#16A34A', '#F59E0B', '#DC2626', '#0891B2', '#DB2777', '#65A30D'];
 
-const AXIS = { fontSize: 12, fill: 'var(--namaa-text-muted)' };
+const AXIS = { fontSize: 12, fill: 'var(--bosla-text-muted)' };
 
 function tickFmt(v: number) {
   if (Math.abs(v) >= 1000) return `${(v / 1000).toFixed(0)}k`;
@@ -55,7 +55,7 @@ export function TrendChart({
             </linearGradient>
           ))}
         </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--namaa-border)" />
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--bosla-border)" />
         <XAxis dataKey={xKey} tick={AXIS} reversed tickLine={false} axisLine={false} />
         <YAxis tick={AXIS} tickFormatter={tickFmt} tickLine={false} axisLine={false} width={44} orientation="right" />
         <Tooltip formatter={(v: number) => formatNumber(v)} />
@@ -136,7 +136,7 @@ export function HBarChart({
     const lines = wrapLabel(full, perLineChars, maxLines);
     const startDy = 4 - (lines.length - 1) * 6.5;
     return (
-      <text x={x} y={y} textAnchor="end" fontSize={12} fill="var(--namaa-text-muted)">
+      <text x={x} y={y} textAnchor="end" fontSize={12} fill="var(--bosla-text-muted)">
         <title>{full}</title>
         {lines.map((ln, i) => (
           <tspan key={i} x={x} dy={i === 0 ? startDy : 13}>{ln}</tspan>
@@ -148,7 +148,7 @@ export function HBarChart({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 8, left: 8, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--namaa-border)" horizontal={false} />
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--bosla-border)" horizontal={false} />
         <XAxis type="number" tick={AXIS} tickFormatter={tickFmt} axisLine={false} tickLine={false} />
         <YAxis
           type="category"

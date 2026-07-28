@@ -1,12 +1,12 @@
 <div dir="rtl">
 
-# نماء | Namaa
+# بوصلة | Bosla
 
 **منصة ذكية لتحليل المبيعات والعملاء** — Arabic-first sales analytics platform.
 
 </div>
 
-Upload an Excel/CSV sales file and Namaa parses it, validates every cell, detects
+Upload an Excel/CSV sales file and Bosla parses it, validates every cell, detects
 incomplete orders, deduplicates customers, aggregates multi-line orders, and produces
 a full analytics dashboard — with the **backend as the single source of truth** for all
 parsing, validation, aggregation and analytics. The interface is fully **Arabic RTL**
@@ -43,7 +43,7 @@ The backend container automatically runs migrations (`alembic upgrade head`) and
 the bootstrap admin + status mappings. Default login:
 
 ```
-admin@namaa.local  /  Admin@12345
+admin@bosla.local  /  Admin@12345
 ```
 
 To load a rich demo dataset (development only):
@@ -76,7 +76,7 @@ uvicorn app.main:app --port 8000
 cd frontend && npm install && npm run dev   # http://localhost:5173  (proxies /api → :8000)
 ```
 
-Log in at http://localhost:5173 with `admin@namaa.local` / `Admin@12345`.
+Log in at http://localhost:5173 with `admin@bosla.local` / `Admin@12345`.
 
 ### Backend (PostgreSQL)
 
@@ -86,7 +86,7 @@ python -m venv .venv && source .venv/Scripts/activate   # Windows Git Bash
 pip install -r requirements.txt
 
 # Point DATABASE_URL at a running PostgreSQL, then:
-export DATABASE_URL="postgresql+psycopg://namaa:namaa_password@localhost:5432/namaa"
+export DATABASE_URL="postgresql+psycopg://bosla:bosla_password@localhost:5432/bosla"
 alembic upgrade head          # create schema
 python -m app.cli seed        # bootstrap admin + status mappings
 python -m app.cli demo        # optional: generate + import demo data
@@ -113,7 +113,7 @@ npm test                      # vitest
 ## Project structure
 
 ```
-namaa/
+bosla/
 ├── backend/
 │   └── app/
 │       ├── api/routes/          # auth, imports, dashboard, orders, customers,

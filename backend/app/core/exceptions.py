@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -23,6 +24,7 @@ class AppError(Exception):
         code: str | None = None,
         status_code: int | None = None,
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self.message_ar = message_ar
         self.message_en = message_en or message_ar
@@ -31,11 +33,13 @@ class AppError(Exception):
         if status_code:
             self.status_code = status_code
         self.details = details or {}
+        self.headers = headers or {}
         super().__init__(self.message_en)
 
     def to_response(self) -> JSONResponse:
         return JSONResponse(
             status_code=self.status_code,
+            headers=self.headers or None,
             content={
                 "success": False,
                 "error": {
@@ -77,6 +81,24 @@ class DuplicateImportError(AppError):
     code = "DUPLICATE_IMPORT"
 
 
+class RateLimitError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "RATE_LIMITED"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            "عدد المحاولات كبير. حاول مجددًا بعد قليل.",
+            "Too many requests. Try again shortly.",
+            details={"retry_after_seconds": retry_after},
+            headers={"Retry-After": str(max(retry_after, 1))},
+        )
+
+
+class ServiceUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "SERVICE_UNAVAILABLE"
+
+
 # --------------------------------------------------------------------------- #
 # Exception handlers (registered in main.py)
 # --------------------------------------------------------------------------- #
@@ -95,7 +117,10 @@ async def validation_error_handler(
                 "code": "VALIDATION_ERROR",
                 "message_ar": "بيانات الطلب غير صحيحة.",
                 "message_en": "Request validation failed.",
-                "details": {"errors": exc.errors()},
+                # Pydantic v2 puts the raw exception under errors()[i]["ctx"]["error"]
+                # for value_error types (e.g. a bare `raise ValueError(...)` inside a
+                # validator) — jsonable_encoder stringifies it so this always serializes.
+                "details": {"errors": jsonable_encoder(exc.errors())},
             },
         },
     )

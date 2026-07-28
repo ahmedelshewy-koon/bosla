@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
 
 from app.core.constants import (
     FIELD_SEVERITY,
     IssueType,
-    NOT_AVAILABLE_AR,
     PAYMENT_FIELDS,
     Severity,
     SystemField,

@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.constants import (
     DEFAULT_INCOMPLETE_STATUSES,
-    OPTIONAL_INCOMPLETE_STATUSES,
     OrderStatus,
 )
 from app.models.order import Order

@@ -1,7 +1,51 @@
 {
+  "jobs": {
+    "export": "Export",
+    "backgroundExport": "Background export",
+    "backgroundExportHint": "Generate the report in the background — keep working; download when ready.",
+    "queued": "Export queued. It will appear in the tray when ready.",
+    "status": {
+      "queued": "Queued",
+      "running": "Processing…",
+      "completed": "Ready",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  },
+  "users": {
+    "title": "User Management",
+    "listTitle": "Users",
+    "addUser": "Add user",
+    "editUser": "Edit user",
+    "name": "Name",
+    "email": "Email",
+    "role": "Role",
+    "status": "Status",
+    "created": "Created",
+    "actions": "Actions",
+    "active": "Active",
+    "inactive": "Inactive",
+    "allRoles": "All roles",
+    "allStatuses": "All statuses",
+    "searchPlaceholder": "Search by name or email",
+    "password": "Password",
+    "newPassword": "New password",
+    "passwordHint": "At least 8 characters, including a letter and a number.",
+    "resetPassword": "Reset password",
+    "resetPasswordFor": "Set a new password for {{name}}.",
+    "revokeSessions": "Revoke sessions",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "confirmDeactivate": "Deactivate {{name}}? Their active sessions will be revoked.",
+    "createdSuccess": "User created.",
+    "updatedSuccess": "User updated.",
+    "resetSuccess": "Password reset. The user's sessions were revoked.",
+    "revokedSuccess": "Sessions revoked.",
+    "roles": { "admin": "Admin", "analyst": "Analyst", "viewer": "Viewer" }
+  },
   "upload": {
     "title": "Upload Sales File", "dropzone": "Drag a file here or click to browse", "browse": "Choose file",
-    "accepted": "Supported: xlsx, xls, csv — max 50 MB",
+    "accepted": "Supported: xlsx, csv — max 50 MB (save legacy .xls files as .xlsx first)",
     "steps": { "file": "Select File", "sheet": "Select Sheet", "preview": "Preview", "mapping": "Map Columns", "quality": "Data Quality", "confirm": "Confirm Import" },
     "selectSheet": "Select a sheet", "headerRow": "Detected header row", "changeHeaderRow": "Change header row",
     "sourceColumn": "Source Column", "sampleValues": "Sample Values", "systemField": "System Field",
@@ -30,7 +74,35 @@
     "segments": { "all": "All Customers", "new": "New", "returning": "Returning", "active": "Active", "inactive": "Inactive" },
     "rankings": { "top_spending": "Top spending", "most_orders": "Most orders", "most_active": "Most active" },
     "orders": "Orders", "purchases": "Total Purchases", "avgOrder": "Avg Order", "profit": "Total Profit",
-    "firstPurchase": "First Purchase", "lastPurchase": "Last Purchase", "segment": "Segment", "avgDaysBetween": "Avg days between purchases"
+    "firstPurchase": "First Purchase", "lastPurchase": "Last Purchase", "segment": "Segment", "avgDaysBetween": "Avg days between purchases",
+    "lifecycle": {
+      "title": "Customer Lifecycle",
+      "new": "New customers",
+      "newFiltered": "New to filtered scope",
+      "existing": "Existing customers",
+      "reactivated": "Reactivated",
+      "retained": "Retained",
+      "lost": "Lost",
+      "retention": "Retention rate",
+      "churn": "Churn rate",
+      "active": "Active",
+      "inactive": "Inactive",
+      "revenueAtRisk": "Revenue at risk",
+      "gapLabel": "Reactivation gap",
+      "inactivityLabel": "Inactivity window",
+      "days": "days",
+      "scope": "Cohort scope",
+      "scope_global": "Full history",
+      "scope_filtered": "Within filters",
+      "trendTitle": "New vs Existing vs Reactivated (monthly)",
+      "retentionTitle": "Retained vs Lost (monthly)",
+      "movementsTitle": "Customer list",
+      "search": "Search by name or mobile",
+      "prevLastPurchase": "Previous last purchase",
+      "returnDate": "Return date",
+      "gapDays": "Gap (days)",
+      "revenue": "Revenue"
+    }
   },
   "vendors": { "title": "Vendors", "salesShare": "Sales share", "completionRate": "Completion rate", "productCount": "Products" },
   "products": { "title": "Products", "avgPrice": "Avg Selling Price", "salesShare": "Sales share" },
@@ -52,6 +124,19 @@
     "salesShare": "Sales share by country", "topBySales": "Top countries by sales",
     "byCountry": "Breakdown by country", "profitMargin": "Profit margin"
   },
+  "employees": {
+    "title": "Employees",
+    "filterTitle": "Day & Time Filter",
+    "timeFrom": "From time",
+    "timeTo": "To time",
+    "promptApply": "Pick the date range and time window, then click \"Apply Filters\" to see orders.",
+    "coinsByBrand": "Coins by Brand",
+    "brandBreakdown": "Brand Breakdown",
+    "dailyBreakdown": "Daily Report",
+    "totalCoins": "Total Coins",
+    "employee": "Employee",
+    "shiftFor": "Shift: {{name}}"
+  },
   "imports": {
     "title": "Import History", "fileName": "File Name", "fileSize": "Size", "sheet": "Sheet", "importDate": "Import Date",
     "rows": "Rows", "validRows": "Valid Rows", "issues": "Issues", "orders": "Orders", "sales": "Sales", "status": "Status",
@@ -64,7 +149,84 @@
   },
   "settings": {
     "title": "Settings", "currency": "Currency", "timezone": "Timezone", "statusMapping": "Order Status Mapping",
-    "mappingTemplates": "Column Mapping Templates", "originalValue": "Original Value", "normalizedStatus": "Normalized Status", "addMapping": "Add Mapping"
+    "mappingTemplates": "Column Mapping Templates", "originalValue": "Original Value", "normalizedStatus": "Normalized Status", "addMapping": "Add Mapping",
+    "employees": "Employees", "employeeName": "Employee name", "addEmployee": "Add employee"
+  },
+  "integrations": {
+    "title": "Integrations",
+    "subtitle": "Connect third-party tools to Bawsala. Only Google Analytics 4 is fully connected in this phase — the rest are coming soon.",
+    "categories": { "analytics": "Analytics", "messaging": "Messaging" },
+    "comingSoonHint": "This integration is not available yet. No account is connected and no data is shared.",
+    "viewOnlyHint": "Only admins can configure, test, or disconnect integrations.",
+    "lastTested": "Last tested",
+    "lastUpdated": "Last updated",
+    "lastError": "Last error",
+    "actions": { "test": "Test configuration", "disconnect": "Disconnect" },
+    "providers": {
+      "ga4": {
+        "name": "Google Analytics 4",
+        "description": "Reads analytics data from the Ish7an store's website via Google's API — Bawsala does not track itself."
+      },
+      "google_search_console": {
+        "name": "Google Search Console",
+        "description": "Search performance and indexing insights for the public site."
+      },
+      "whatsapp": {
+        "name": "WhatsApp Business Cloud API",
+        "description": "Send order and support messages to customers over WhatsApp."
+      }
+    },
+    "ga4": {
+      "connect": "Connect Google Account",
+      "reconnect": "Reconnect Google Account",
+      "connectedSuccess": "Google account connected. Now select the GA4 property to report on.",
+      "connectError": "Could not connect the Google account.",
+      "propertySelectedSuccess": "GA4 property selected. Site Analytics is now ready.",
+      "disconnectedSuccess": "Google Analytics 4 disconnected.",
+      "selectPropertyHint": "Choose the GA4 property for ish7an.kounworld.com — the suggested match is highlighted.",
+      "noProperties": "No GA4 properties were found on this Google account.",
+      "suggested": "Suggested",
+      "confirmProperty": "Use this property",
+      "googleAccount": "Google account",
+      "siteDomain": "Site domain",
+      "propertyId": "Property ID",
+      "lastSync": "Last sync",
+      "testMessages": {
+        "connection_ok": "Connection verified — GA4 is reachable.",
+        "connection_failed": "Could not reach GA4 with the stored connection."
+      }
+    }
+  },
+  "siteAnalytics": {
+    "title": "Site Analytics",
+    "subtitle": "Google Analytics 4 reporting for the Ish7an store — read-only, computed entirely on the server.",
+    "notConnected": "Google Analytics 4 is not connected yet, or a property hasn't been selected.",
+    "goToIntegrations": "Go to Integrations",
+    "realtimeUsers": "Active now",
+    "filters": { "7d": "7 days", "30d": "30 days", "90d": "90 days", "compare": "Compare to previous period" },
+    "kpi": {
+      "users": "Users", "newUsers": "New Users", "sessions": "Sessions", "engagementRate": "Engagement Rate",
+      "views": "Views", "conversions": "Conversions", "transactions": "Transactions", "revenue": "Revenue",
+      "averageRevenue": "Avg. Order Value"
+    },
+    "sections": {
+      "acquisition": "Acquisition (Source / Medium)", "campaigns": "Campaigns", "countries": "Countries",
+      "devices": "Devices", "topPages": "Top Pages", "topProducts": "Top Products",
+      "funnel": "Ecommerce Funnel", "reconciliation": "Order Reconciliation (GA4 vs. Bawsala)"
+    },
+    "dims": {
+      "sourceMedium": "Source / Medium", "campaign": "Campaign", "page": "Page",
+      "itemsViewed": "Items Viewed", "itemsPurchased": "Items Purchased"
+    },
+    "funnel": {
+      "sessions": "Sessions", "product_views": "Product Views", "add_to_cart": "Add to Cart",
+      "checkouts": "Checkout Started", "purchases": "Purchase Completed"
+    },
+    "reconciliation": {
+      "matched": "Matched Orders", "missingFromGa4": "Missing from GA4", "missingFromBosla": "Missing from Bawsala",
+      "revenueDiffs": "Revenue Differences", "bySource": "Conversion by Traffic Source", "purchases": "Purchases",
+      "boslaTotal": "Bawsala Total", "ga4Revenue": "GA4 Revenue", "difference": "Difference"
+    }
   },
   "login": { "title": "Sign in to Bawsala", "email": "Email", "password": "Password", "submit": "Sign in", "error": "Invalid email or password" }
 }

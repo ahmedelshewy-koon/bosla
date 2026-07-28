@@ -31,6 +31,10 @@ class StatusMappingRequest(BaseModel):
     normalized_status: str
 
 
+class EmployeeRequest(BaseModel):
+    name: str
+
+
 class IssueUpdateRequest(BaseModel):
     is_resolved: bool | None = None
     resolution_note: str | None = None

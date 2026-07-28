@@ -1,14 +1,22 @@
-import { CreditCard, Globe, Package, Store, Users } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { BarChart3, Clock, CreditCard, Globe, Package, Store, Users } from 'lucide-react';
+import { type ComponentType, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
 
+import { KpiSkeleton, TableSkeleton } from '@/components/common/States';
 import { cn } from '@/lib/utils';
-import CountriesPage from '@/pages/CountriesPage';
-import CustomersPage from '@/pages/CustomersPage';
-import PaymentsPage from '@/pages/PaymentsPage';
-import ProductsPage from '@/pages/ProductsPage';
-import VendorsPage from '@/pages/VendorsPage';
+
+// Each analytics tab is a separate lazy chunk. Because only the active tab is
+// rendered below, navigating to (say) Customers downloads ONLY the Customers
+// chunk — the Vendors/Products/Payments/Countries bundles are never fetched
+// until their route is opened, and inactive tabs are never mounted in the DOM.
+const CustomersPage = lazy(() => import('@/pages/CustomersPage'));
+const VendorsPage = lazy(() => import('@/pages/VendorsPage'));
+const ProductsPage = lazy(() => import('@/pages/ProductsPage'));
+const PaymentsPage = lazy(() => import('@/pages/PaymentsPage'));
+const CountriesPage = lazy(() => import('@/pages/CountriesPage'));
+const EmployeesPage = lazy(() => import('@/pages/EmployeesPage'));
+const SiteAnalyticsPage = lazy(() => import('@/pages/SiteAnalyticsPage'));
 
 const TABS: { key: string; icon: typeof Users; Component: ComponentType }[] = [
   { key: 'customers', icon: Users, Component: CustomersPage },
@@ -16,7 +24,19 @@ const TABS: { key: string; icon: typeof Users; Component: ComponentType }[] = [
   { key: 'products', icon: Package, Component: ProductsPage },
   { key: 'payments', icon: CreditCard, Component: PaymentsPage },
   { key: 'countries', icon: Globe, Component: CountriesPage },
+  { key: 'employees', icon: Clock, Component: EmployeesPage },
+  { key: 'site', icon: BarChart3, Component: SiteAnalyticsPage },
 ];
+
+/** Route-level skeleton shown while a tab's chunk loads. */
+function TabSkeleton() {
+  return (
+    <div className="space-y-4">
+      <KpiSkeleton count={4} />
+      <TableSkeleton rows={6} />
+    </div>
+  );
+}
 
 export default function AnalyticsPage() {
   const { t } = useTranslation('common');
@@ -49,7 +69,9 @@ export default function AnalyticsPage() {
         ))}
       </div>
 
-      <Active />
+      <Suspense fallback={<TabSkeleton />}>
+        <Active />
+      </Suspense>
     </div>
   );
 }

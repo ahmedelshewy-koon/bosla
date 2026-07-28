@@ -1,4 +1,4 @@
-# ---- Namaa backend (FastAPI + Pandas) ----
+# ---- Bosla backend (FastAPI + Pandas) ----
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \

@@ -13,6 +13,11 @@ from app.services import analytics_service as az
 router = APIRouter()
 
 
+@router.get("/brands")
+def brand_options(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return ok(az.brand_options(db))
+
+
 @router.get("")
 def list_products(limit: int | None = Query(None), order_by: str = Query("sales"),
                   f: AnalyticsFilter = Depends(analytics_filter_params),

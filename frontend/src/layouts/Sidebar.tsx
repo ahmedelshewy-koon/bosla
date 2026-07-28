@@ -3,17 +3,20 @@ import {
   FileText,
   LayoutDashboard,
   LayoutGrid,
+  Plug,
   Settings,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth';
 
 const NAV = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
@@ -24,7 +27,10 @@ const NAV = [
   { to: '/suggestions', key: 'suggestions', icon: Sparkles },
   { to: '/data-quality', key: 'dataQuality', icon: ShieldCheck },
   { to: '/reports', key: 'reports', icon: FileText },
+  // Admin-only; visibility is a convenience — the route and API enforce it.
+  { to: '/users', key: 'users', icon: Users, adminOnly: true },
   { to: '/settings', key: 'settings', icon: Settings },
+  { to: '/settings/integrations', key: 'integrations', icon: Plug },
 ] as const;
 
 export function Sidebar({
@@ -37,6 +43,8 @@ export function Sidebar({
   onCloseMobile: () => void;
 }) {
   const { t } = useTranslation();
+  const role = useAuthStore((s) => s.user?.role);
+  const nav = NAV.filter((item) => !('adminOnly' in item && item.adminOnly) || role === 'admin');
 
   return (
     <>
@@ -71,7 +79,7 @@ export function Sidebar({
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {NAV.map(({ to, key, icon: Icon }) => (
+          {nav.map(({ to, key, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

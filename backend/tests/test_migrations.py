@@ -1,0 +1,85 @@
+"""Migration-chain guarantees (section: release blockers).
+
+The initial migration must be a frozen snapshot: upgrading a clean database
+to head must succeed, upgrading from a historical revision must keep data,
+and the migrated schema must not drift from the live ORM metadata.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+
+from app.database.session import Base
+import app.models  # noqa: F401  (registers all tables)
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def _alembic_config(db_url: str) -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    return cfg
+
+
+@pytest.fixture()
+def db_url(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'migration.db'}"
+    # alembic/env.py reads settings.DATABASE_URL, not the ini value.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+    return url
+
+
+def test_upgrade_head_on_empty_database(db_url):
+    command.upgrade(_alembic_config(db_url), "head")
+
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+
+    expected = {t.name for t in Base.metadata.sorted_tables}
+    assert expected <= tables, f"missing tables: {expected - tables}"
+
+
+def test_upgrade_from_previous_revision_keeps_data(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0001_initial")
+
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO users (name, email, password_hash, role, is_active) "
+            "VALUES ('u', 'u@example.com', 'x', 'ADMIN', 1)"
+        ))
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        count = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        tables = set(inspect(engine).get_table_names())
+    engine.dispose()
+
+    assert count == 1
+    assert "product_suggestion_actions" in tables
+
+
+def test_no_schema_drift_between_head_and_metadata(db_url):
+    command.upgrade(_alembic_config(db_url), "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        mc = MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
+        diffs = compare_metadata(mc, Base.metadata)
+    engine.dispose()
+
+    assert diffs == [], f"schema drift between migrations and models: {diffs}"

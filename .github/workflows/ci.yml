@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # ----------------------------------------------------------------------- #
+  # Fast feedback: SQLite backend suite + lint/type.
+  # ----------------------------------------------------------------------- #
+  backend-sqlite:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff fakeredis
+      - name: Ruff lint
+        run: ruff check app
+      - name: Alembic single-head check
+        run: |
+          heads=$(python -m alembic heads 2>/dev/null | grep -c "(head)")
+          test "$heads" -eq 1 || { echo "expected 1 alembic head, found $heads"; exit 1; }
+      - name: Backend tests (SQLite)
+        env:
+          SECRET_KEY: test-secret-key-ci
+        run: pytest -q
+
+  # ----------------------------------------------------------------------- #
+  # PostgreSQL 16 parity + full suite against real Postgres and Redis.
+  # ----------------------------------------------------------------------- #
+  backend-postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bosla
+          POSTGRES_PASSWORD: bosla_password
+          POSTGRES_DB: bosla_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bosla -d bosla_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      SECRET_KEY: test-secret-key-ci
+      DATABASE_URL: postgresql+psycopg://bosla:bosla_password@localhost:5432/bosla_test
+      BOSLA_PG_URL: postgresql+psycopg://bosla:bosla_password@localhost:5432/bosla_test
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Migrate fresh PostgreSQL to head
+        run: python -m alembic upgrade head
+      - name: Schema drift check (migrations vs ORM metadata)
+        run: |
+          python - <<'PY'
+          from alembic.autogenerate import compare_metadata
+          from alembic.migration import MigrationContext
+          from sqlalchemy import create_engine
+          from app.core.config import settings
+          from app.database.session import Base
+          import app.models  # noqa
+          eng = create_engine(settings.DATABASE_URL)
+          with eng.connect() as conn:
+              mc = MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
+              diffs = compare_metadata(mc, Base.metadata)
+          assert diffs == [], f"schema drift: {diffs}"
+          print("no schema drift")
+          PY
+      - name: PostgreSQL parity tests
+        run: pytest tests/test_postgres_parity.py -q
+      - name: Full backend suite (Postgres + Redis available)
+        run: pytest -q
+
+  # ----------------------------------------------------------------------- #
+  # Frontend gates: lint, strict typecheck, unit tests, production build.
+  # ----------------------------------------------------------------------- #
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: npm run test
+      - name: Production build
+        run: npm run build

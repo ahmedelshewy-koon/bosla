@@ -4,14 +4,27 @@
     "FAILED": "Failed", "CANCELLED": "Cancelled", "REFUNDED": "Refunded", "UNKNOWN": "Unknown"
   },
   "severity": { "CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low" },
+  "integrationStatus": {
+    "connected": "Connected", "not_connected": "Not connected", "needs_setup": "Needs setup",
+    "needs_property_selection": "Needs property selection", "coming_soon": "Coming soon"
+  },
+  "ga4Errors": {
+    "missing_params": "The Google authorization link was incomplete.",
+    "ga4_invalid_state": "Invalid or already-used authorization link.",
+    "ga4_state_expired": "The authorization request expired. Please try again.",
+    "ga4_oauth_exchange_failed": "Could not complete the Google authorization.",
+    "ga4_no_refresh_token": "Google did not grant persistent access. Please retry and approve access.",
+    "refresh_failed": "The Google connection could not be renewed. Please reconnect.",
+    "decrypt_failed": "The stored Google connection is no longer valid. Please reconnect."
+  },
   "suggestionReason": {
     "declining_sales": "Declining sales",
-    "high_margin_low_volume": "High margin, low volume",
+    "high_margin_low_volume": "High profit, low volume",
     "top_seller_momentum": "Top seller"
   },
   "fields": {
     "created_at": "Order Date", "order_number": "Order Number", "order_status": "Order Status",
-    "user_name": "User Name", "vendor_name": "Vendor", "product_name": "Product",
+    "user_name": "User Name", "vendor_name": "Vendor", "brand_name": "Brand", "product_name": "Product",
     "payment_method": "Payment Method", "payment_type": "Payment Type", "payment_brand": "Payment Brand",
     "total": "Order Total", "reference_number": "Reference No.", "customer_name": "Customer",
     "mobile": "Mobile", "unit_price": "Unit Price", "cost_price": "Cost Price", "qty": "Quantity",

@@ -4,29 +4,29 @@
 
 /* ===== Design tokens (section 4) — light & dark aware ===== */
 :root {
-  --namaa-bg: #f7f7fb;
-  --namaa-card: #ffffff;
-  --namaa-border: #e9e7f0;
-  --namaa-text: #18181b;
-  --namaa-text-muted: #71717a;
+  --bosla-bg: #f7f7fb;
+  --bosla-card: #ffffff;
+  --bosla-border: #e9e7f0;
+  --bosla-text: #18181b;
+  --bosla-text-muted: #71717a;
   /* Theme-aware brand accent: deep violet in light, a lighter violet in dark
      so text/icons keep enough contrast on the dark surface. */
-  --namaa-accent: #6d28d9;
+  --bosla-accent: #6d28d9;
   color-scheme: light;
 }
 
 .dark {
-  --namaa-bg: #0f0f14;
-  --namaa-card: #18181f;
-  --namaa-border: #27272f;
-  --namaa-text: #f4f4f5;
-  --namaa-text-muted: #a1a1aa;
-  --namaa-accent: #c4b5fd;
+  --bosla-bg: #0f0f14;
+  --bosla-card: #18181f;
+  --bosla-border: #27272f;
+  --bosla-text: #f4f4f5;
+  --bosla-text-muted: #a1a1aa;
+  --bosla-accent: #c4b5fd;
   color-scheme: dark;
 }
 
 * {
-  border-color: var(--namaa-border);
+  border-color: var(--bosla-border);
 }
 
 html,
@@ -37,8 +37,8 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--namaa-bg);
-  color: var(--namaa-text);
+  background-color: var(--bosla-bg);
+  color: var(--bosla-text);
   font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -50,7 +50,7 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--namaa-border);
+  background: var(--bosla-border);
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -61,7 +61,7 @@ body {
 @layer components {
   .card {
     @apply rounded-2xl border bg-card shadow-card;
-    border-color: var(--namaa-border);
+    border-color: var(--bosla-border);
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50 disabled:pointer-events-none;
@@ -74,11 +74,11 @@ body {
   }
   .btn-outline {
     @apply btn border bg-card text-text-main hover:bg-primary-light;
-    border-color: var(--namaa-border);
+    border-color: var(--bosla-border);
   }
   .input {
     @apply w-full rounded-xl border bg-card px-3 py-2 text-sm text-text-main placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/30;
-    border-color: var(--namaa-border);
+    border-color: var(--bosla-border);
   }
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
@@ -93,10 +93,10 @@ body {
 
 /* Recharts tooltip should follow the theme */
 .recharts-default-tooltip {
-  background-color: var(--namaa-card) !important;
-  border-color: var(--namaa-border) !important;
+  background-color: var(--bosla-card) !important;
+  border-color: var(--bosla-border) !important;
   border-radius: 12px !important;
-  color: var(--namaa-text) !important;
+  color: var(--bosla-text) !important;
 }
 
 /* ===== KPI cards — staggered entrance ===== */

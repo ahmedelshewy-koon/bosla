@@ -8,7 +8,7 @@ customer, status and KPI figures aggregate at the *order* level.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import Select, and_, case, distinct, func, literal, or_, select
@@ -21,13 +21,12 @@ from app.core.constants import (
     OrderStatus,
     SalesStatusScope,
 )
-from app.models.customer import Customer
 from app.models.data_quality import DataQualityIssue
 from app.models.imports import Import
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.schemas.filters import AnalyticsFilter
-from app.utils.country import country_from_phone
+from app.utils.country import country_by_code
 from app.utils.payment import loyalty_points_sql
 
 
@@ -67,6 +66,12 @@ def apply_order_filters(stmt: Select, f: AnalyticsFilter, db: Session) -> Select
             .where(OrderItem.order_id == Order.id, OrderItem.vendor_name == f.vendor_name)
             .exists()
         )
+    if f.brand_name:
+        stmt = stmt.where(
+            select(OrderItem.id)
+            .where(OrderItem.order_id == Order.id, OrderItem.brand_name == f.brand_name)
+            .exists()
+        )
     if f.product_name:
         stmt = stmt.where(
             select(OrderItem.id)
@@ -79,11 +84,15 @@ def apply_order_filters(stmt: Select, f: AnalyticsFilter, db: Session) -> Select
             .where(OrderItem.order_id == Order.id, OrderItem.product_id == f.product_id)
             .exists()
         )
-    # Country is derived from each customer's phone (section 12), not stored on the
-    # order — resolve the matching customer keys in Python and constrain by them so
-    # the whole dashboard can be sliced by the buyer's country.
+    # Country is precomputed at import time (phone prefix of the customer key,
+    # section 12) and stored on the order, so slicing by country is a plain
+    # indexed predicate. On PostgreSQL this hits ix_orders_country_code instead
+    # of materialising every customer key into Python as before. "XX" selects
+    # orders whose customer could not be attributed to a country; orders with no
+    # customer identity have a NULL country_code and match no filter — same as
+    # the legacy key-based behaviour.
     if f.country_code:
-        stmt = stmt.where(Order.customer_key.in_(_keys_for_country(db, f)))
+        stmt = stmt.where(Order.country_code == f.country_code.upper())
     return stmt
 
 
@@ -142,7 +151,6 @@ def summary(db: Session, f: AnalyticsFilter) -> dict:
     total_qty = _f(row.completed_qty) if scope_completed else _f(row.all_qty)
     distinct_orders = row.distinct_orders or 0
     completed = row.completed_orders or 0
-    non_completed = row.non_completed or 0
     cancelled = row.cancelled_orders or 0
 
     incomplete_statuses = DEFAULT_INCOMPLETE_STATUSES
@@ -229,6 +237,7 @@ def _customer_segments(db: Session, f: AnalyticsFilter) -> tuple[int, int]:
 # Trends (section 22)
 # --------------------------------------------------------------------------- #
 _TRUNC = {
+    "minutely": "minute",
     "hourly": "hour",
     "daily": "day",
     "weekly": "week",
@@ -238,6 +247,7 @@ _TRUNC = {
 
 
 _SQLITE_STRFTIME = {
+    "minute": "%Y-%m-%d %H:%M:00",
     "hour": "%Y-%m-%d %H:00:00",
     "day": "%Y-%m-%d",
     "week": "%Y-W%W",
@@ -294,8 +304,16 @@ def trends(db: Session, f: AnalyticsFilter, group_by: str = "daily") -> list[dic
 # Vendor / product breakdowns (item-level) — sections 24, 25
 # --------------------------------------------------------------------------- #
 def vendors(db: Session, f: AnalyticsFilter, limit: int | None = None) -> list[dict]:
-    order_ids = _order_id_subquery(db, f)
     it = OrderItem
+    # Distinct-customer count and completion rate used to be fetched per vendor
+    # (1 + 2N queries — the analytics N+1 hotspot). They both only need the
+    # order's ``customer_key`` and ``order_status_normalized``, so we join the
+    # filtered orders into the single item-level GROUP BY and derive everything
+    # in one statement. ``filtered`` has one row per filtered order id (Order.id
+    # is the PK), so joining on order_id does not fan out the per-item sums.
+    filtered = apply_order_filters(
+        select(Order.id, Order.customer_key, Order.order_status_normalized), f, db
+    ).subquery()
     stmt = (
         select(
             it.vendor_name.label("vendor"),
@@ -305,8 +323,18 @@ def vendors(db: Session, f: AnalyticsFilter, limit: int | None = None) -> list[d
             func.sum(it.cost_sold).label("cost"),
             func.sum(it.profit).label("profit"),
             func.count(distinct(it.product_name)).label("products"),
+            func.count(distinct(filtered.c.customer_key)).label("customers"),
+            func.count(
+                distinct(
+                    case(
+                        (filtered.c.order_status_normalized == _COMPLETED, it.order_id)
+                    )
+                )
+            ).label("completed_orders"),
         )
-        .where(it.order_id.in_(select(order_ids.c.id)), it.vendor_name.is_not(None))
+        .select_from(it)
+        .join(filtered, filtered.c.id == it.order_id)
+        .where(it.vendor_name.is_not(None))
         .group_by(it.vendor_name)
         .order_by(func.sum(it.line_total).desc().nulls_last())
     )
@@ -317,47 +345,22 @@ def vendors(db: Session, f: AnalyticsFilter, limit: int | None = None) -> list[d
     result = []
     for r in rows:
         sales = _f(r.sales)
-        cust = _vendor_customers(db, f, r.vendor)
-        completion = _vendor_completion(db, f, r.vendor)
+        orders = r.orders or 0
         result.append({
             "vendor_name": r.vendor,
             "total_sales": round(sales, 2),
-            "distinct_orders": r.orders or 0,
-            "customers": cust,
+            "distinct_orders": orders,
+            "customers": r.customers or 0,
             "quantity": round(_f(r.qty), 2),
             "total_cost": round(_f(r.cost), 2),
             "total_profit": round(_f(r.profit), 2),
             "profit_margin": round(_f(r.profit) / sales * 100, 2) if sales else 0.0,
             "product_count": r.products or 0,
-            "average_order_value": round(sales / r.orders, 2) if r.orders else 0.0,
+            "average_order_value": round(sales / orders, 2) if orders else 0.0,
             "sales_share": round(sales / total_sales * 100, 2),
-            "completion_rate": completion,
+            "completion_rate": round((r.completed_orders or 0) / orders * 100, 2) if orders else 0.0,
         })
     return result
-
-
-def _vendor_customers(db: Session, f: AnalyticsFilter, vendor: str) -> int:
-    order_ids = _order_id_subquery(db, f)
-    return db.execute(
-        select(func.count(distinct(Order.customer_key)))
-        .select_from(Order)
-        .join(OrderItem, OrderItem.order_id == Order.id)
-        .where(Order.id.in_(select(order_ids.c.id)), OrderItem.vendor_name == vendor)
-    ).scalar() or 0
-
-
-def _vendor_completion(db: Session, f: AnalyticsFilter, vendor: str) -> float:
-    order_ids = _order_id_subquery(db, f)
-    total, completed = db.execute(
-        select(
-            func.count(distinct(Order.id)),
-            func.count(distinct(case((Order.order_status_normalized == _COMPLETED, Order.id)))),
-        )
-        .select_from(Order)
-        .join(OrderItem, OrderItem.order_id == Order.id)
-        .where(Order.id.in_(select(order_ids.c.id)), OrderItem.vendor_name == vendor)
-    ).one()
-    return round((completed or 0) / total * 100, 2) if total else 0.0
 
 
 def products(db: Session, f: AnalyticsFilter, limit: int | None = None, order_by: str = "sales") -> list[dict]:
@@ -369,6 +372,16 @@ def products(db: Session, f: AnalyticsFilter, limit: int | None = None, order_by
         "qty": func.sum(it.qty),
         "profit": func.sum(it.profit),
     }.get(order_by, func.sum(it.line_total))
+
+    # Item-level vendor_name/brand_name, not just the order-level EXISTS
+    # already folded into order_ids — an order can (rarely) mix items from
+    # more than one vendor/brand, and a "filter by vendor X" view shouldn't
+    # pull in that order's other-vendor items.
+    conditions = [it.order_id.in_(select(order_ids.c.id)), it.product_name.is_not(None)]
+    if f.vendor_name:
+        conditions.append(it.vendor_name == f.vendor_name)
+    if f.brand_name:
+        conditions.append(it.brand_name == f.brand_name)
 
     stmt = (
         select(
@@ -382,7 +395,7 @@ def products(db: Session, f: AnalyticsFilter, limit: int | None = None, order_by
             func.sum(it.profit).label("profit"),
             func.avg(it.unit_price).label("avg_price"),
         )
-        .where(it.order_id.in_(select(order_ids.c.id)), it.product_name.is_not(None))
+        .where(*conditions)
         .group_by(it.product_name)
         .order_by(sort_col.desc().nulls_last())
     )
@@ -406,6 +419,22 @@ def products(db: Session, f: AnalyticsFilter, limit: int | None = None, order_by
         }
         for r in rows
     ]
+
+
+def brand_options(db: Session) -> list[str]:
+    """Distinct product brand names, for populating the brand filter dropdown."""
+    rows = db.execute(
+        select(distinct(OrderItem.brand_name))
+        .select_from(OrderItem)
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(
+            OrderItem.brand_name.is_not(None),
+            Order.deleted_at.is_(None),
+            Order.import_id.in_(_active_import_ids(db, None)),
+        )
+        .order_by(OrderItem.brand_name)
+    ).scalars().all()
+    return list(rows)
 
 
 # --------------------------------------------------------------------------- #
@@ -493,50 +522,16 @@ def statuses(db: Session, f: AnalyticsFilter) -> list[dict]:
 # --------------------------------------------------------------------------- #
 # Per-country purchasing breakdown (derived from the phone number) — section 12
 # --------------------------------------------------------------------------- #
-def _key_to_mobile(db: Session, f: AnalyticsFilter) -> dict[str, str | None]:
-    """Map each ``customer_key`` to its normalized mobile within active imports."""
-    rows = db.execute(
-        select(Customer.customer_key, Customer.mobile_normalized)
-        .where(Customer.import_id.in_(_active_import_ids(db, f.import_id)))
-    ).all()
-    out: dict[str, str | None] = {}
-    for key, mobile in rows:
-        # First non-null mobile wins for a key (keys can recur across imports).
-        if key not in out or (out[key] is None and mobile):
-            out[key] = mobile
-    return out
-
-
-def _keys_for_country(db: Session, f: AnalyticsFilter) -> list[str]:
-    """Customer keys whose phone-derived country matches ``f.country_code``.
-
-    Mirrors the attribution used by :func:`countries` (stored mobile first, then the
-    key itself when it *is* a phone number) so slicing the dashboard by country is
-    consistent with the per-country chart. Keys with no order presence are harmless.
-    """
-    key_to_mobile = _key_to_mobile(db, f)
-    order_keys = db.execute(
-        select(distinct(Order.customer_key)).where(
-            Order.deleted_at.is_(None),
-            Order.import_id.in_(_active_import_ids(db, f.import_id)),
-            Order.customer_key.is_not(None),
-        )
-    ).scalars().all()
-    matched: list[str] = []
-    for key in order_keys:
-        mobile = key_to_mobile.get(key) or (key if key and str(key).isdigit() else None)
-        if country_from_phone(mobile).code == f.country_code:
-            matched.append(key)
-    return matched
-
-
 def countries(db: Session, f: AnalyticsFilter) -> list[dict]:
     """Purchasing statistics per country, inferred from each customer's phone.
 
-    Orders are aggregated per customer, every customer is attributed to a country
-    via the calling code of its normalized mobile, then rolled up per country.
-    Sales, profit and quantity honour the same completed-only / all-statuses scope
-    as the summary KPIs so the figures stay coherent across the dashboard.
+    ``orders.country_code`` is precomputed at import time from the phone prefix
+    of the customer key, so the whole roll-up is a single SQL GROUP BY (formerly
+    each customer was resolved to a country in Python). Orders with no customer
+    identity are excluded, exactly as before; unattributable customers land in
+    the "XX" (unknown) bucket. Sales, profit and quantity honour the same
+    completed-only / all-statuses scope as the summary KPIs so the figures stay
+    coherent across the dashboard.
     """
     base = apply_order_filters(select(Order), f, db).where(
         Order.customer_key.is_not(None)
@@ -544,7 +539,8 @@ def countries(db: Session, f: AnalyticsFilter) -> list[dict]:
     o = base.c
     rows = db.execute(
         select(
-            o.customer_key.label("key"),
+            o.country_code.label("code"),
+            func.count(distinct(o.customer_key)).label("customers"),
             func.count(distinct(o.id)).label("orders"),
             func.count(distinct(case((o.order_status_normalized == _COMPLETED, o.id)))).label("completed_orders"),
             func.sum(case((o.order_status_normalized == _COMPLETED, o.order_total), else_=0)).label("sales_completed"),
@@ -552,18 +548,16 @@ def countries(db: Session, f: AnalyticsFilter) -> list[dict]:
             func.sum(case((o.order_status_normalized == _COMPLETED, o.profit), else_=0)).label("profit_completed"),
             func.sum(o.profit).label("profit_all"),
             func.sum(o.total_qty).label("qty"),
-        ).select_from(base).group_by(o.customer_key)
+        ).select_from(base).group_by(o.country_code)
     ).all()
 
-    key_to_mobile = _key_to_mobile(db, f)
     scope_completed = f.sales_status_scope == SalesStatusScope.COMPLETED_ONLY
 
     agg: dict[str, dict] = {}
     for r in rows:
-        # Prefer the customer's stored mobile; fall back to the key itself when it
-        # *is* a phone number (identity keys are prefixed id:/name:/user:).
-        mobile = key_to_mobile.get(r.key) or (r.key if r.key and r.key.isdigit() else None)
-        country = country_from_phone(mobile)
+        # A NULL code on a keyed order can only come from pre-backfill legacy
+        # rows — fold it into the unknown bucket rather than dropping it.
+        country = country_by_code(r.code)
         bucket = agg.get(country.code)
         if bucket is None:
             bucket = {
@@ -580,7 +574,7 @@ def countries(db: Session, f: AnalyticsFilter) -> list[dict]:
                 "quantity": 0.0,
             }
             agg[country.code] = bucket
-        bucket["customers"] += 1
+        bucket["customers"] += r.customers or 0
         bucket["distinct_orders"] += r.orders or 0
         bucket["completed_orders"] += r.completed_orders or 0
         bucket["total_sales"] += _f(r.sales_completed) if scope_completed else _f(r.sales_all)

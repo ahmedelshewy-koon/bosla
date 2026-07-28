@@ -1,21 +1,58 @@
 """Excel / CSV reading: workbook inspection, sheet listing, preview & row extraction.
 
-Uses openpyxl (read-only) for .xlsx/.xls and pandas for .csv. All row extraction
-tracks the *real* Excel row number (1-based, including the offset introduced by
-the detected header row) so data-quality issues can always cite the source row.
+Uses openpyxl (read-only, data-only, external links stripped) for .xlsx and the
+stdlib csv module for .csv. Legacy .xls is rejected at upload time. All row
+extraction tracks the *real* Excel row number (1-based, including the offset
+introduced by the detected header row) so data-quality issues can always cite
+the source row. Workbook shape is bounded (sheets/rows/columns/cell length) to
+keep hostile or malformed files from exhausting the worker.
 """
 
 from __future__ import annotations
 
 import csv
-import io
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from openpyxl import load_workbook
 
+from app.core.config import settings
+from app.core.exceptions import ValidationAppError
 from app.services.header_detector import HeaderCandidate, detect_header_row
 from app.utils.text import strip_invisible
+
+
+def _load_workbook(path: str):
+    return load_workbook(path, read_only=True, data_only=True, keep_links=False)
+
+
+def _check_shape(n_sheets: int | None = None, n_rows: int | None = None,
+                 n_cols: int | None = None) -> None:
+    if n_sheets is not None and n_sheets > settings.MAX_IMPORT_SHEETS:
+        raise ValidationAppError(
+            f"عدد الأوراق في الملف يتجاوز الحد الأقصى ({settings.MAX_IMPORT_SHEETS}).",
+            "Too many sheets in workbook.", code="IMPORT_TOO_MANY_SHEETS",
+        )
+    if n_rows is not None and n_rows > settings.MAX_IMPORT_ROWS:
+        raise ValidationAppError(
+            f"عدد الصفوف يتجاوز الحد الأقصى ({settings.MAX_IMPORT_ROWS:,}).",
+            "Too many rows.", code="IMPORT_TOO_MANY_ROWS",
+        )
+    if n_cols is not None and n_cols > settings.MAX_IMPORT_COLUMNS:
+        raise ValidationAppError(
+            f"عدد الأعمدة يتجاوز الحد الأقصى ({settings.MAX_IMPORT_COLUMNS}).",
+            "Too many columns.", code="IMPORT_TOO_MANY_COLUMNS",
+        )
+
+
+def _check_cell(value: object, row_number: int) -> None:
+    if isinstance(value, str) and len(value) > settings.MAX_CELL_CHARS:
+        raise ValidationAppError(
+            f"قيمة خلية في الصف {row_number} تتجاوز الطول المسموح "
+            f"({settings.MAX_CELL_CHARS:,} حرفًا).",
+            f"A cell in row {row_number} exceeds the allowed length.",
+            code="IMPORT_CELL_TOO_LONG",
+        )
 
 
 @dataclass(slots=True)
@@ -47,7 +84,8 @@ def list_sheets(path: str, filename: str) -> list[SheetInfo]:
         n_cols = max((len(r) for r in rows[:50]), default=0)
         return [SheetInfo("CSV", len(rows), n_cols)]
 
-    wb = load_workbook(path, read_only=True, data_only=True)
+    wb = _load_workbook(path)
+    _check_shape(n_sheets=len(wb.worksheets))
     infos: list[SheetInfo] = []
     for ws in wb.worksheets:
         infos.append(SheetInfo(ws.title, ws.max_row or 0, ws.max_column or 0))
@@ -58,10 +96,14 @@ def list_sheets(path: str, filename: str) -> list[SheetInfo]:
 def _raw_rows(path: str, filename: str, sheet_name: str | None) -> list[list[object]]:
     if _ext(filename) == "csv":
         return _read_csv_rows(path)
-    wb = load_workbook(path, read_only=True, data_only=True)
+    wb = _load_workbook(path)
+    _check_shape(n_sheets=len(wb.worksheets))
     ws = wb[sheet_name] if sheet_name and sheet_name in wb.sheetnames else wb.worksheets[0]
     rows: list[list[object]] = []
     for row in ws.iter_rows(values_only=True):
+        _check_shape(n_rows=len(rows) + 1, n_cols=len(row))
+        for value in row:
+            _check_cell(value, len(rows) + 1)
         rows.append(list(row))
     wb.close()
     return rows
@@ -79,7 +121,13 @@ def _read_csv_rows(path: str) -> list[list[object]]:
                 except csv.Error:
                     dialect = csv.excel
                 reader = csv.reader(fh, dialect)
-                return [list(r) for r in reader]
+                rows: list[list[object]] = []
+                for r in reader:
+                    _check_shape(n_rows=len(rows) + 1, n_cols=len(r))
+                    for value in r:
+                        _check_cell(value, len(rows) + 1)
+                    rows.append(list(r))
+                return rows
         except (UnicodeDecodeError, UnicodeError):
             continue
     return []

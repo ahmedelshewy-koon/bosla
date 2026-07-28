@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 
+import { JobsTray } from '@/components/common/JobsTray';
 import { ToastViewport } from '@/components/common/Toast';
 import { Header } from '@/layouts/Header';
 import { Sidebar } from '@/layouts/Sidebar';
@@ -33,6 +34,7 @@ export function AppLayout() {
         </main>
       </div>
       <ToastViewport />
+      <JobsTray />
     </div>
   );
 }

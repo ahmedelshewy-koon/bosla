@@ -21,6 +21,9 @@ class Order(Base, TimestampMixin, SoftDeleteMixin):
     order_number: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
     reference_number: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
     customer_key: Mapped[str | None] = mapped_column(String(255), index=True, nullable=True)
+    # ISO alpha-2 country of the buyer, derived at import time from the phone
+    # prefix of the customer key ("XX" = unknown, NULL = no customer identity).
+    country_code: Mapped[str | None] = mapped_column(String(8), index=True, nullable=True)
 
     created_at_original: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at_parsed: Mapped[datetime | None] = mapped_column(

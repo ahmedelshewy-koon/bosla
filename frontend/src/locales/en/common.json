@@ -4,9 +4,10 @@
     "dashboard": "Sales Dashboard", "upload": "Upload Sales File", "orders": "Orders",
     "analytics": "Analytics",
     "customers": "Customers", "vendors": "Vendors", "products": "Products",
-    "payments": "Payment Methods", "countries": "Countries", "incomplete": "Incomplete Orders",
+    "payments": "Payment Methods", "countries": "Countries", "employees": "Employees", "site": "Site Analytics", "incomplete": "Incomplete Orders",
     "suggestions": "Promotion Suggestions",
-    "dataQuality": "Data Quality", "imports": "Import History", "reports": "Reports", "settings": "Settings"
+    "dataQuality": "Data Quality", "imports": "Import History", "reports": "Reports",
+    "users": "Users", "settings": "Settings", "integrations": "Integrations"
   },
   "actions": {
     "filters": "Filters", "apply": "Apply Filters", "reset": "Clear All Filters", "removeFilter": "Remove filter",

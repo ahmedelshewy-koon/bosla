@@ -1,57 +1,124 @@
 from __future__ import annotations
 
-import jwt
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+import logging
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core import metrics
+from app.core.config import settings
 from app.core.exceptions import AuthError
-from app.core.security import create_token, decode_token, verify_password
+from app.core.rate_limit import ip_rate_limit, login_rate_limit
+from app.core.request_security import client_ip, enforce_browser_origin
+from app.core.security import create_token, verify_password
 from app.database.session import get_db
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RefreshRequest, TokenResponse, UserOut
+from app.schemas.auth import LoginRequest, UserOut
 from app.schemas.common import ok
+from app.services import auth_service
 
 router = APIRouter()
+_audit_log = logging.getLogger("bosla.auth")
 
 
-@router.post("/login")
-def login(body: LoginRequest, db: Session = Depends(get_db)):
-    user = db.execute(select(User).where(User.email == body.email)).scalar_one_or_none()
-    if not user or not verify_password(body.password, user.password_hash):
-        raise AuthError("البريد الإلكتروني أو كلمة المرور غير صحيحة.", "Invalid credentials.")
-    if not user.is_active:
-        raise AuthError("الحساب غير مفعل.", "Account is inactive.")
-    tokens = TokenResponse(
-        access_token=create_token(user.id, "access", {"role": user.role}),
-        refresh_token=create_token(user.id, "refresh"),
+def _set_refresh_cookie(response: Response, raw_token: str) -> None:
+    response.set_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        value=raw_token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        path=settings.REFRESH_COOKIE_PATH,
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
     )
-    return ok({"tokens": tokens.model_dump(), "user": UserOut.model_validate(user).model_dump()})
 
 
-@router.post("/refresh")
-def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
-    try:
-        payload = decode_token(body.refresh_token)
-    except jwt.PyJWTError:
-        raise AuthError("رمز التحديث غير صالح.", "Invalid refresh token.")
-    if payload.get("type") != "refresh":
-        raise AuthError("رمز التحديث غير صالح.", "Invalid refresh token.")
-    user = db.get(User, int(payload["sub"]))
-    if not user or not user.is_active:
-        raise AuthError("الحساب غير موجود.", "User not found.")
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=settings.REFRESH_COOKIE_NAME,
+        path=settings.REFRESH_COOKIE_PATH,
+        domain=settings.REFRESH_COOKIE_DOMAIN,
+        secure=settings.refresh_cookie_secure,
+        httponly=True,
+        samesite=settings.REFRESH_COOKIE_SAMESITE,
+    )
+
+
+def _refresh_cookie(request: Request) -> str | None:
+    return request.cookies.get(settings.REFRESH_COOKIE_NAME)
+
+
+@router.post("/login", dependencies=[Depends(login_rate_limit())])
+def login(body: LoginRequest, request: Request, response: Response,
+          db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    user = db.execute(
+        select(User).where(func.lower(User.email) == email)
+    ).scalar_one_or_none()
+    # One generic message for wrong email OR wrong password OR inactive account
+    # so login never reveals whether an address exists.
+    if not user or not verify_password(body.password, user.password_hash) or not user.is_active:
+        # Audit the failed attempt by user id when known — never the password.
+        _audit_log.info("login failed", extra={"extra_fields": {
+            "event": "login_failed", "user_id": user.id if user else None}})
+        metrics.record_login(success=False)
+        raise AuthError("البريد الإلكتروني أو كلمة المرور غير صحيحة.", "Invalid credentials.")
+
+    _audit_log.info("login ok", extra={"extra_fields": {
+        "event": "login_ok", "user_id": user.id}})
+    metrics.record_login(success=True)
+    raw_refresh, _ = auth_service.issue_session(
+        db, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    db.commit()
+    _set_refresh_cookie(response, raw_refresh)
     return ok({
-        "access_token": create_token(user.id, "access", {"role": user.role}),
-        "refresh_token": create_token(user.id, "refresh"),
-        "token_type": "bearer",
+        "tokens": {
+            "access_token": create_token(user.id, "access", {"role": user.role}),
+            "token_type": "bearer",
+        },
+        "user": UserOut.model_validate(user).model_dump(),
     })
 
 
-@router.post("/logout")
-def logout(_: User = Depends(get_current_user)):
-    # Stateless JWT: the client discards tokens. Endpoint kept for symmetry/audit.
+@router.post("/refresh", dependencies=[
+    Depends(enforce_browser_origin),
+    Depends(ip_rate_limit("refresh", "RATE_LIMIT_REFRESH_PER_MINUTE")),
+])
+def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+    raw = _refresh_cookie(request)
+    if not raw:
+        raise AuthError("انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجددًا.",
+                        "Session expired. Please sign in again.")
+    new_raw, _, user = auth_service.rotate(
+        db, raw, ip=client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    _set_refresh_cookie(response, new_raw)
+    return ok({
+        "access_token": create_token(user.id, "access", {"role": user.role}),
+        "token_type": "bearer",
+        "user": UserOut.model_validate(user).model_dump(),
+    })
+
+
+@router.post("/logout", dependencies=[Depends(enforce_browser_origin)])
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    raw = _refresh_cookie(request)
+    if raw:
+        auth_service.revoke_by_raw_token(db, raw)
+    _clear_refresh_cookie(response)
     return ok({"message": "تم تسجيل الخروج."})
+
+
+@router.post("/logout-all", dependencies=[Depends(enforce_browser_origin)])
+def logout_all(response: Response, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    revoked = auth_service.revoke_all_for_user(db, user.id, reason="logout_all")
+    _clear_refresh_cookie(response)
+    return ok({"revoked_sessions": revoked})
 
 
 @router.get("/me")
