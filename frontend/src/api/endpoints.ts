@@ -311,12 +311,20 @@ export const tenantsApi = {
     get<TenantStore[]>(`/organizations/${organizationId}/stores`),
   createStore: (
     organizationId: number,
-    body: { name: string; slug: string; domain?: string | null; timezone: string; currency: string },
+    body: {
+      name: string;
+      slug: string;
+      domain?: string | null;
+      platform?: TenantStore['platform'];
+      country?: string;
+      timezone: string;
+      currency: string;
+    },
   ) => post<TenantStore>(`/organizations/${organizationId}/stores`, body),
   updateStore: (
     organizationId: number,
     storeId: number,
-    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'timezone' | 'currency' | 'is_active'>>,
+    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'platform' | 'country' | 'timezone' | 'currency' | 'is_active'>>,
   ) => patch<TenantStore>(`/organizations/${organizationId}/stores/${storeId}`, body),
   memberships: (organizationId: number) =>
     get<TenantMembership[]>(`/organizations/${organizationId}/memberships`),

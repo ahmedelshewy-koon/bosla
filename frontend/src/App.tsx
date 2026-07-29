@@ -16,6 +16,7 @@ const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const UsersPage = lazy(() => import('@/pages/UsersPage'));
 const IntegrationsPage = lazy(() => import('@/pages/IntegrationsPage'));
+const MyStoresPage = lazy(() => import('@/pages/MyStoresPage'));
 
 /** Redirect a legacy top-level route to its analytics tab, preserving any query string. */
 function LegacyTabRedirect({ tab }: { tab: string }) {
@@ -37,6 +38,7 @@ export default function App() {
         >
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/stores" element={<MyStoresPage />} />
           <Route
             path="/upload"
             element={

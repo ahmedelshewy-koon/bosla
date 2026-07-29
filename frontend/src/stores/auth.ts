@@ -25,6 +25,7 @@ interface AuthState {
   /** Rotate the refresh cookie and return a fresh access token (or null). */
   refresh: () => Promise<string | null>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<User>;
   /** Drop to anonymous without a server call (e.g. after refresh failure). */
   clearSession: () => void;
 }
@@ -63,6 +64,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       get().clearSession();
       return null;
     }
+  },
+
+  refreshUser: async () => {
+    const user = await authApi.me();
+    useTenantContextStore.getState().ensureDefault(user);
+    set({ user });
+    return user;
   },
 
   logout: async () => {

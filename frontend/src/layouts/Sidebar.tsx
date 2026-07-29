@@ -5,6 +5,7 @@ import {
   Plug,
   Settings,
   ShoppingCart,
+  Store,
   Upload,
   Users,
   X,
@@ -17,6 +18,7 @@ import { useAuthStore } from '@/stores/auth';
 
 const NAV = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
+  { to: '/stores', key: 'stores', icon: Store },
   { to: '/upload', key: 'upload', icon: Upload, adminOnly: true },
   { to: '/orders', key: 'orders', icon: ShoppingCart },
   { to: '/analytics', key: 'analytics', icon: LayoutGrid },

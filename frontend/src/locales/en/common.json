@@ -1,7 +1,7 @@
 {
   "app": { "name": "Bawsala", "nameLatin": "Bawsala", "tagline": "Smart sales & customer analytics platform" },
   "nav": {
-    "dashboard": "Sales Dashboard", "upload": "Upload Sales File", "orders": "Orders",
+    "dashboard": "Sales Dashboard", "stores": "My Stores", "upload": "Upload Sales File", "orders": "Orders",
     "analytics": "Analytics",
     "customers": "Customers", "vendors": "Vendors", "products": "Products",
     "payments": "Payment Methods", "countries": "Countries", "employees": "Employees", "site": "Site Analytics", "incomplete": "Incomplete Orders",

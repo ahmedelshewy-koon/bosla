@@ -126,7 +126,8 @@ export default function IntegrationsPage() {
   const { t } = useTranslation(['pages', 'common']);
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.user?.role);
-  const isAdmin = role === 'admin';
+  const externalConnectorsEnabled = import.meta.env.VITE_EXTERNAL_CONNECTORS_ENABLED === 'true';
+  const isAdmin = role === 'admin' && externalConnectorsEnabled;
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -235,6 +236,12 @@ export default function IntegrationsPage() {
           <Stat value={String(customRows.length)} label={t('pages:integrations.stats.custom')} className="col-span-2 sm:col-span-1" />
         </div>
       </section>
+
+      {!externalConnectorsEnabled && (
+        <div className="rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm text-text-main">
+          <strong>{t('pages:integrations.comingSoonHint')}</strong>
+        </div>
+      )}
 
       {(query.isLoading || ga4Query.isLoading) && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

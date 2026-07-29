@@ -35,11 +35,19 @@ export interface TenantStore {
   name: string;
   slug: string;
   domain: string | null;
+  platform?: 'ish7an' | 'salla' | 'zid' | 'shopify' | 'woocommerce' | 'custom';
+  country?: string;
   timezone: string;
   currency: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  connection_status?: 'not_connected';
+  data_source?: 'MANUAL_UPLOAD';
+  order_count?: number;
+  customer_count?: number;
+  last_import_at?: string | null;
+  last_import_status?: string | null;
 }
 
 export interface TenantOrganization {

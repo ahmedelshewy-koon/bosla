@@ -1,6 +1,7 @@
 /** Maps a pathname to a safe i18n key for the header title / analytics page title. */
 const TITLES: Record<string, string> = {
   '/dashboard': 'nav.dashboard',
+  '/stores': 'nav.stores',
   '/upload': 'nav.upload',
   '/orders': 'nav.orders',
   '/reports': 'nav.reports',

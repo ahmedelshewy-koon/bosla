@@ -2,6 +2,20 @@ import { create } from 'zustand';
 
 import type { User } from '@/types';
 
+const STORAGE_KEY = 'bosla-store-selections';
+
+function loadSelections(): Record<number, TenantSelection> {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<number, TenantSelection>;
+  } catch {
+    return {};
+  }
+}
+
+function saveSelections(selections: Record<number, TenantSelection>) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(selections));
+}
+
 export interface TenantSelection {
   organizationId: number;
   storeId: number;
@@ -25,11 +39,13 @@ function defaultSelection(user: User): TenantSelection | null {
 }
 
 export const useTenantContextStore = create<TenantContextState>()((set, get) => ({
-  selectionsByUser: {},
+  selectionsByUser: loadSelections(),
   select: (userId, selection) =>
-    set((state) => ({
-      selectionsByUser: { ...state.selectionsByUser, [userId]: selection },
-    })),
+    set((state) => {
+      const selectionsByUser = { ...state.selectionsByUser, [userId]: selection };
+      saveSelections(selectionsByUser);
+      return { selectionsByUser };
+    }),
   ensureDefault: (user) => {
     const existing = get().selectionsByUser[user.id];
     const allowed = (user.organizations ?? []).some(
@@ -49,6 +65,7 @@ export const useTenantContextStore = create<TenantContextState>()((set, get) => 
     set((state) => {
       const next = { ...state.selectionsByUser };
       delete next[userId];
+      saveSelections(next);
       return { selectionsByUser: next };
     }),
 }));
