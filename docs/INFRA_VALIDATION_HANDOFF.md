@@ -8,7 +8,7 @@ without Docker / PostgreSQL 16 / Redis 7 / CI. Everything here is marked
 
 Run these on a machine that has **Docker Engine + Compose**, or on a host with
 `postgresql-client-16` and `redis-server` installed. Values below mirror the
-committed `.github/workflows/ci.yml`, `docker-compose.yml`, and `render.yaml`.
+committed `.github/workflows/ci.yml` and `docker-compose.yml`.
 
 Prereqs assumed once at the top:
 
