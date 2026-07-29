@@ -4,17 +4,19 @@ Generated: 2026-07-29 (Africa/Cairo)
 
 ## A. Executive Decision
 
-**Ready after resolving listed blockers**
+**Ready for Phase 1 — with deferred real-data reconciliation**
 
 The repository and a new isolated PostgreSQL database passed the primary Phase
-0.5 validation gates. Phase 1 remains blocked until the original sales source
-files are imported into the new database and business totals are reconciled.
+0.5 validation gates. The user explicitly deferred uploading real sales files,
+so source inventory, import execution, and numeric reconciliation are not
+release blockers for starting Phase 1.
 
 **Existing Purple migration compatibility was waived by user.**
 
 **Validation covers a fresh PostgreSQL installation only.**
 
-**Sales data will be re-imported from the original source files.**
+**Real-sales-data compatibility remains untested and is explicitly deferred
+until the first approved source becomes available.**
 
 No data, settings, migration state, or credentials from the old database are
 considered transferred.
@@ -161,35 +163,173 @@ considered transferred.
 
 ## P. Phase 0 Baseline Commit and Local Tag
 
-- Validated source commit: `0b20648dfd2d75ddc6aaa6a745a2627cd6116aa3`.
+- Validated baseline commit:
+  `50d8ea414d42b125e4b28383a058d3f3726176be`.
 - The baseline commit is the commit containing this final report, identified by
   the local annotated tag `phase-0-baseline`.
+- The local tag still resolves to the validated baseline commit and was not
+  moved by this closure task.
 - No branch or tag will be pushed.
 
-## Q. Remaining Risks
+## Q. Fresh Database Runtime Verification
+
+- Verification used the same SQLAlchemy engine construction as the
+  application, with credentials loaded from the protected runtime file outside
+  Git.
+- Dialect: `postgresql`.
+- `current_database()`: `bosla_fresh`.
+- Alembic revision: `0015_two_role_permissions`.
+- Schema drift count: `0`.
+- Runtime counts after all gates:
+  - `imports = 0`
+  - `orders = 0`
+  - `customers = 0`
+  - `users = 1`
+  - active Admins: `1`
+- The configured Admin credential hash matched the protected runtime secret.
+- `/api/health` and `/api/health/ready` returned HTTP `200`; the database
+  readiness check returned `ok`.
+- A transient second Admin created through the official user-management API
+  during live validation was removed from `bosla_fresh` after strict identity
+  and empty-business-table checks. The configured Admin was not modified, and
+  the audit trail was retained.
+- The old `bosla` database was not opened or modified.
+
+## R. Source Files Inventory
+
+- Deferred by explicit user decision.
+- No Excel or CSV files were requested, opened, hashed, copied, or added to
+  Git.
+- No Demo Data was generated or imported.
+- `bosla_fresh` intentionally remains empty of imports, orders, and customers.
+- Compatibility with real sales data has not yet been tested. Inventory,
+  overlap detection, chronology checks, and source hashing will be performed
+  when the first approved real source is available.
+
+## S. Import Results
+
+- Deferred by explicit user decision.
+- No Upload, Preview, Mapping, Validation, or Confirm operation was executed.
+- No direct SQL was used to insert sales data.
+- No duplicate replacement decision was made.
+- No API connector was implemented or executed.
+
+Future store data may arrive through either:
+
+1. manual Excel/CSV import; or
+2. automatic synchronization from an external API.
+
+Both source types must enter the same canonical processing pipeline and use the
+same mapping, validation, normalization, deduplication, aggregation, and data
+quality rules. A future API connector must not write directly to `orders`,
+`order_items`, `customers`, or related aggregate tables. It must hand canonical
+source records to the existing import/processing services.
+
+## T. Reconciliation Results
+
+- Deferred by explicit user decision because no approved real source exists.
+- Revenue, Points, quantity, cost, profit, date range, monthly totals, payment
+  dimensions, brands, completion state, duplicate counts, and anonymized
+  multi-row order samples were therefore not compared.
+- This is a documented deferred validation gate, not evidence that real-world
+  source compatibility has passed.
+- Exact numeric reconciliation becomes mandatory when the first real source is
+  supplied, before relying on imported totals for business decisions.
+
+## U. Data Quality Findings
+
+- No sales-data quality findings exist because no sales data was imported.
+- Empty-database invariants passed.
+- User-state invariant passed after removal of the transient additional Admin:
+  one active configured Admin remains.
+- Existing validation, duplicate handling, payment normalization, aggregation,
+  lifecycle, and PostgreSQL-specific behavior remain covered by the automated
+  backend and PostgreSQL parity suites.
+
+## V. Dependency Advisory Decision
+
+### Backend production dependencies
+
+- `pip-audit` initially found five findings (four unique advisories) against the
+  installed `cryptography 43.0.3`.
+- Two unique advisories were rated High:
+  `GHSA-r6ph-v2qm-q3c2` and `GHSA-537c-gmf6-5ccf`.
+- The production pin was updated to `cryptography 48.0.1`, the minimum version
+  that closes all findings reported against the installed package.
+- The application uses the stable Fernet API and runs on Python 3.14; the
+  documented incompatible changes in the intervening releases do not affect
+  the exercised application path.
+- Post-update `pip-audit`: no known vulnerabilities.
+
+### Frontend production dependencies
+
+- `npm audit --omit=dev`: `0 critical`, `0 high`, `2 moderate`.
+- The two Moderate findings are in `react-router-dom` (direct) and
+  `react-router` (transitive).
+- The available remediation requires a React Router 7 major upgrade. It was not
+  applied automatically.
+- The SSR hydration constructor-injection path is not used by this client-only
+  SPA. The remaining navigation/open-redirect exposure is accepted temporarily;
+  application return navigation is restricted to internal paths. A planned,
+  tested React Router 7 migration is required rather than a forced update.
+
+### Frontend development and transitive dependencies
+
+- Full `npm audit`: `1 critical`, `6 high`, `5 moderate`.
+- The Critical direct finding is in the test runner (`vitest`).
+- High findings are confined to development tooling (`eslint`, Vite-related
+  tooling, and their transitive configuration/glob packages).
+- These packages are not shipped in the production bundle. They are accepted
+  as development-only risk for this closure because remediation requires major
+  toolchain upgrades; no force or automatic major upgrade was used.
+- No High or Critical production advisory remains untreated or undocumented.
+
+## W. Final Release Gates
+
+- Fresh runtime database verification: passed.
+- Alembic revision: passed (`0015_two_role_permissions`).
+- PostgreSQL schema drift: passed (`0`).
+- Ruff: passed.
+- PostgreSQL parity: `8 passed`, `0 failed`.
+- Full Backend suite: `233 passed`, `8 PostgreSQL-only skipped`, `0 failed`.
+- Frontend tests: `50 passed`, `0 failed`.
+- Frontend lint: `0 errors`, `3 existing fast-refresh warnings`.
+- TypeScript typecheck: passed.
+- Production build: passed.
+- Backend dependency audit after remediation: no known vulnerabilities.
+- Frontend production dependency audit: no High or Critical findings.
+- Real-data reconciliation: deferred by explicit user decision.
+- No push or deployment was performed.
+- Phase 1 was not started by this task.
+
+## X. Remaining Risks
 
 1. Original Purple migration compatibility is intentionally untested and waived.
 2. Validation used PostgreSQL 18.3 rather than an exact PostgreSQL 16 server.
 3. A real Redis 7/RQ production topology remains to be validated.
-4. Sales source files have not yet been imported into `bosla_fresh`.
-5. Sales, order, customer, payment, and reconciliation totals have not yet been
-   compared with approved source totals.
-6. `npm ci` reported 12 dependency advisories: 5 moderate, 6 high, and 1
-   critical. They require a dedicated dependency review rather than an
-   automatic breaking `npm audit fix`.
-7. Phase 1 must not start until data import and numeric verification pass.
+4. Compatibility with real sales data, source mappings, and exact business
+   reconciliation are untested and deferred until the first approved source is
+   available.
+5. Frontend development tooling retains documented High/Critical advisories
+   that are not present in the production dependency set.
+6. React Router retains two documented Moderate production advisories pending
+   a separately tested major-version migration.
+7. A future external API source must be prevented from bypassing the canonical
+   import/processing pipeline.
 
-## R. Exact Next Safe Step
+## Y. Exact Next Safe Step
 
-1. Configure the application locally for `bosla_fresh` using the protected
-   credential file outside Git.
-2. Re-import sales data from the original source files.
-3. Verify import counts, rejected rows, order totals, customer totals, revenue,
-   payment totals, date ranges, and duplicate handling against approved source
-   figures.
-4. Review and remediate the reported frontend dependency advisories in a
-   dedicated dependency change.
-5. Start Phase 1 only after the import and reconciliation evidence is accepted.
+1. End this Phase 0.5 closure task without starting Phase 1 here.
+2. Start Phase 1 only in a separate, explicitly scoped task.
+3. Preserve `bosla_fresh` as the runtime database and keep the old `bosla`
+   database out of scope.
+4. When the first approved real source becomes available, run source inventory,
+   canonical import/sync validation, and exact reconciliation before treating
+   business totals as validated.
+5. Design any future external API connector as an adapter into the canonical
+   processing pipeline; do not permit direct order-table writes.
+6. Plan React Router and development-toolchain major upgrades separately with
+   their own regression gates.
 
-Do not infer that the old database was migrated. Do not start Phase 1, push, or
-deploy from this report.
+Do not infer that the old database was migrated or that real-data compatibility
+has passed. Do not push or deploy from this report.

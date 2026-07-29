@@ -24,7 +24,7 @@ python-bidi==0.6.3
 # --- Security ---
 bcrypt==4.2.1
 pyjwt==2.10.1
-cryptography==43.0.3  # Fernet encryption for stored GA4 OAuth refresh tokens
+cryptography==48.0.1  # Fernet encryption; includes current OpenSSL security fixes
 
 # --- Redis (rate limiting + background jobs) ---
 redis==5.2.1
