@@ -90,6 +90,7 @@ export function CustomIntegrationModal({
   onSave: (payload: CustomIntegrationPayload) => void;
 }) {
   const { t } = useTranslation(['pages', 'common']);
+  const tEn = (key: string, options?: Record<string, unknown>) => t(key, { ...options, lng: 'en' });
   const [draft, setDraft] = useState<IntegrationDraft>(EMPTY_DRAFT);
   const [activeTab, setActiveTab] = useState<RequestTab>('params');
   const [testing, setTesting] = useState(false);
@@ -131,7 +132,7 @@ export function CustomIntegrationModal({
   const buildPayload = (): CustomIntegrationPayload | null => {
     setRequestError('');
     if (!draft.display_name.trim() || !draft.base_url.trim()) {
-      setRequestError(t('pages:integrations.custom.requiredFields'));
+      setRequestError(tEn('pages:integrations.custom.requiredFields'));
       return null;
     }
     let body: unknown | null = null;
@@ -140,7 +141,7 @@ export function CustomIntegrationModal({
         body = JSON.parse(draft.bodyText);
       } catch {
         setActiveTab('body');
-        setRequestError(t('pages:integrations.custom.invalidJson'));
+        setRequestError(tEn('pages:integrations.custom.invalidJson'));
         return null;
       }
     }
@@ -204,8 +205,8 @@ export function CustomIntegrationModal({
     <Modal
       open={open}
       title={integration
-        ? t('pages:integrations.custom.editTitle')
-        : t('pages:integrations.custom.addTitle')}
+        ? tEn('pages:integrations.custom.editTitle')
+        : tEn('pages:integrations.custom.addTitle')}
       onClose={onClose}
       panelClassName="max-w-6xl"
     >
@@ -215,14 +216,14 @@ export function CustomIntegrationModal({
           const payload = buildPayload();
           if (!payload) return;
           if (!testResult?.ok || testedFingerprint !== fingerprint(payload)) {
-            setRequestError(t('pages:integrations.custom.testRequired'));
+            setRequestError(tEn('pages:integrations.custom.testRequired'));
             return;
           }
           onSave(payload);
         }}
       >
         <div className="grid gap-3 border-b border-card-border px-5 pb-5 md:grid-cols-[1fr_180px]">
-          <Field label={t('pages:integrations.custom.name')}>
+          <Field label={tEn('pages:integrations.custom.name')}>
             <input
               className="input"
               required
@@ -231,7 +232,7 @@ export function CustomIntegrationModal({
               onChange={(event) => set('display_name', event.target.value)}
             />
           </Field>
-          <Field label={t('pages:integrations.custom.category')}>
+          <Field label={tEn('pages:integrations.custom.category')}>
             <select
               className="input"
               value={draft.category}
@@ -239,13 +240,13 @@ export function CustomIntegrationModal({
             >
               {['analytics', 'ecommerce', 'marketing', 'messaging', 'payments', 'productivity', 'developer'].map((category) => (
                 <option key={category} value={category}>
-                  {t(`pages:integrations.categories.${category}`)}
+                  {tEn(`pages:integrations.categories.${category}`)}
                 </option>
               ))}
             </select>
           </Field>
           <div className="md:col-span-2">
-            <Field label={t('pages:integrations.custom.description')}>
+            <Field label={tEn('pages:integrations.custom.description')}>
               <input
                 className="input"
                 maxLength={500}
@@ -259,7 +260,7 @@ export function CustomIntegrationModal({
         <div className="space-y-4 p-5">
           <div className="flex flex-col overflow-hidden rounded-xl border border-card-border bg-card shadow-sm sm:flex-row">
             <select
-              aria-label={t('pages:integrations.custom.method')}
+              aria-label={tEn('pages:integrations.custom.method')}
               className={cn(
                 'h-12 border-b border-card-border bg-surface px-4 text-sm font-extrabold outline-none sm:w-28 sm:border-b-0 sm:border-e',
                 METHOD_STYLES[draft.method],
@@ -272,7 +273,7 @@ export function CustomIntegrationModal({
               ))}
             </select>
             <input
-              aria-label={t('pages:integrations.custom.baseUrl')}
+              aria-label={tEn('pages:integrations.custom.baseUrl')}
               className="h-12 min-w-0 flex-1 border-b border-card-border bg-transparent px-4 font-mono text-sm outline-none placeholder:text-text-muted/60 sm:border-b-0 sm:border-e"
               dir="ltr"
               type="url"
@@ -282,7 +283,7 @@ export function CustomIntegrationModal({
               onChange={(event) => set('base_url', event.target.value)}
             />
             <input
-              aria-label={t('pages:integrations.custom.endpointPath')}
+              aria-label={tEn('pages:integrations.custom.endpointPath')}
               className="h-12 min-w-0 flex-1 bg-transparent px-4 font-mono text-sm outline-none placeholder:text-text-muted/60"
               dir="ltr"
               placeholder="/orders"
@@ -299,8 +300,8 @@ export function CustomIntegrationModal({
                 ? <LoaderCircle className="h-4 w-4 animate-spin" />
                 : <Send className="h-4 w-4" />}
               {testing
-                ? t('pages:integrations.custom.sending')
-                : t('pages:integrations.custom.testApi')}
+                ? tEn('pages:integrations.custom.sending')
+                : tEn('pages:integrations.custom.testApi')}
             </button>
           </div>
 
@@ -317,7 +318,7 @@ export function CustomIntegrationModal({
                     )}
                     onClick={() => setActiveTab(tab)}
                   >
-                    {t(`pages:integrations.custom.tabs.${tab}`)}
+                    {tEn(`pages:integrations.custom.tabs.${tab}`)}
                   </button>
                 ))}
               </div>
@@ -327,23 +328,23 @@ export function CustomIntegrationModal({
                   <PairEditor
                     rows={draft.queryParams}
                     onChange={(rows) => set('queryParams', rows)}
-                    addLabel={t('pages:integrations.custom.addParam')}
-                    keyLabel={t('pages:integrations.custom.key')}
-                    valueLabel={t('pages:integrations.custom.value')}
+                    addLabel={tEn('pages:integrations.custom.addParam')}
+                    keyLabel={tEn('pages:integrations.custom.key')}
+                    valueLabel={tEn('pages:integrations.custom.value')}
                   />
                 )}
                 {activeTab === 'headers' && (
                   <PairEditor
                     rows={draft.headerRows}
                     onChange={(rows) => set('headerRows', rows)}
-                    addLabel={t('pages:integrations.custom.addHeader')}
-                    keyLabel={t('pages:integrations.custom.key')}
-                    valueLabel={t('pages:integrations.custom.value')}
+                    addLabel={tEn('pages:integrations.custom.addHeader')}
+                    keyLabel={tEn('pages:integrations.custom.key')}
+                    valueLabel={tEn('pages:integrations.custom.value')}
                   />
                 )}
                 {activeTab === 'auth' && (
                   <div className="space-y-4">
-                    <Field label={t('pages:integrations.custom.authType')}>
+                    <Field label={tEn('pages:integrations.custom.authType')}>
                       <select
                         className="input"
                         value={draft.auth_type}
@@ -351,14 +352,14 @@ export function CustomIntegrationModal({
                       >
                         {['none', 'bearer', 'api_key'].map((authType) => (
                           <option key={authType} value={authType}>
-                            {t(`pages:integrations.auth.${authType}`)}
+                            {tEn(`pages:integrations.auth.${authType}`)}
                           </option>
                         ))}
                       </select>
                     </Field>
                     {draft.auth_type !== 'none' && (
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label={t('pages:integrations.custom.headerName')}>
+                        <Field label={tEn('pages:integrations.custom.headerName')}>
                           <input
                             className="input"
                             dir="ltr"
@@ -369,8 +370,8 @@ export function CustomIntegrationModal({
                         </Field>
                         <Field
                           label={integration?.has_secret
-                            ? t('pages:integrations.custom.replaceSecret')
-                            : t('pages:integrations.custom.secret')}
+                            ? tEn('pages:integrations.custom.replaceSecret')
+                            : tEn('pages:integrations.custom.secret')}
                         >
                           <input
                             className="input"
@@ -385,17 +386,17 @@ export function CustomIntegrationModal({
                       </div>
                     )}
                     <p className="rounded-xl bg-primary-light/50 px-3 py-2 text-xs leading-5 text-text-muted">
-                      {t('pages:integrations.custom.securityHint')}
+                      {tEn('pages:integrations.custom.securityHint')}
                     </p>
                   </div>
                 )}
                 {activeTab === 'body' && (
                   <div className="space-y-2">
                     <p className="text-xs text-text-muted">
-                      {t('pages:integrations.custom.bodyHint')}
+                      {tEn('pages:integrations.custom.bodyHint')}
                     </p>
                     <textarea
-                      aria-label={t('pages:integrations.custom.tabs.body')}
+                      aria-label={tEn('pages:integrations.custom.tabs.body')}
                       className="input min-h-64 resize-y font-mono text-xs leading-6"
                       dir="ltr"
                       spellCheck={false}
@@ -423,27 +424,27 @@ export function CustomIntegrationModal({
                 <>
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   <span className="text-emerald-700 dark:text-emerald-400">
-                    {t('pages:integrations.custom.connectionVerified')}
+                    {tEn('pages:integrations.custom.connectionVerified')}
                   </span>
                 </>
               ) : (
                 <>
                   <XCircle className="h-4 w-4 text-amber-600" />
                   <span className="text-text-muted">
-                    {t('pages:integrations.custom.testBeforeSave')}
+                    {tEn('pages:integrations.custom.testBeforeSave')}
                   </span>
                 </>
               )}
             </div>
             <button type="button" className="btn-outline" onClick={onClose}>
-              {t('common:actions.cancel')}
+              {tEn('common:actions.cancel')}
             </button>
             <button
               type="submit"
               className="btn-primary"
               disabled={saving || testing || !connectionVerified}
             >
-              {saving ? t('common:states.loading') : t('common:actions.save')}
+              {saving ? tEn('common:states.loading') : tEn('common:actions.save')}
             </button>
           </div>
         </div>
@@ -487,6 +488,7 @@ function ResponsePanel({
   testing: boolean;
 }) {
   const { t } = useTranslation('pages');
+  const tEn = (key: string, options?: Record<string, unknown>) => t(key, { ...options, lng: 'en' });
   const preview = result?.body_preview == null
     ? ''
     : typeof result.body_preview === 'string'
@@ -497,7 +499,7 @@ function ResponsePanel({
     <section className="flex min-h-72 flex-col overflow-hidden rounded-2xl border border-card-border bg-surface/50">
       <div className="flex min-h-12 items-center justify-between gap-3 border-b border-card-border px-4">
         <h4 className="text-sm font-bold text-text-main">
-          {t('integrations.custom.response')}
+          {tEn('integrations.custom.response')}
         </h4>
         {result && (
           <div className="flex items-center gap-2 text-xs">
@@ -508,7 +510,7 @@ function ResponsePanel({
               {result.ok
                 ? <CheckCircle2 className="h-3.5 w-3.5" />
                 : <XCircle className="h-3.5 w-3.5" />}
-              {result.status_code ?? t('integrations.custom.failed')}
+              {result.status_code ?? tEn('integrations.custom.failed')}
             </span>
             <span className="text-text-muted">{result.duration_ms} ms</span>
           </div>
@@ -518,7 +520,7 @@ function ResponsePanel({
         {testing ? (
           <div className="text-center text-sm text-text-muted">
             <LoaderCircle className="mx-auto mb-2 h-6 w-6 animate-spin text-primary" />
-            {t('integrations.custom.waitingResponse')}
+            {tEn('integrations.custom.waitingResponse')}
           </div>
         ) : result ? (
           <div className="h-full w-full self-start">
@@ -531,19 +533,19 @@ function ResponsePanel({
               </p>
             ) : (
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-start text-xs leading-5 text-slate-100" dir="ltr">
-                {preview || t('integrations.custom.emptyResponse')}
+                {preview || tEn('integrations.custom.emptyResponse')}
               </pre>
             )}
             {result.truncated && (
               <p className="mt-2 text-[11px] text-amber-600">
-                {t('integrations.custom.truncated')}
+                {tEn('integrations.custom.truncated')}
               </p>
             )}
           </div>
         ) : (
           <div className="max-w-56 text-center text-sm leading-6 text-text-muted">
             <Send className="mx-auto mb-3 h-7 w-7 text-primary/60" />
-            {t('integrations.custom.responsePlaceholder')}
+            {tEn('integrations.custom.responsePlaceholder')}
           </div>
         )}
       </div>
