@@ -66,13 +66,10 @@ export default function App() {
           <Route path="/imports" element={<Navigate to="/upload" replace />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route
-            path="/users"
-            element={
-              <RequireRole roles={['admin']}>
-                <UsersPage />
-              </RequireRole>
-            }
+            path="/settings/users"
+            element={<UsersPage />}
           />
+          <Route path="/users" element={<Navigate to="/settings/users" replace />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/integrations" element={<IntegrationsPage />} />
         </Route>

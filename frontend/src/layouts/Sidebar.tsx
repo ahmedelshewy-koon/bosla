@@ -15,16 +15,17 @@ import { NavLink } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
+import { selectedTenantFor } from '@/stores/tenantContext';
 
 const NAV = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
   { to: '/stores', key: 'stores', icon: Store },
-  { to: '/upload', key: 'upload', icon: Upload, adminOnly: true },
+  { to: '/upload', key: 'upload', icon: Upload, permission: 'write' },
   { to: '/orders', key: 'orders', icon: ShoppingCart },
   { to: '/analytics', key: 'analytics', icon: LayoutGrid },
   { to: '/reports', key: 'reports', icon: FileText },
   // Admin-only; visibility is a convenience — the route and API enforce it.
-  { to: '/users', key: 'users', icon: Users, adminOnly: true },
+  { to: '/settings/users', key: 'users', icon: Users, permission: 'manageUsers' },
   { to: '/settings', key: 'settings', icon: Settings },
   { to: '/settings/integrations', key: 'integrations', icon: Plug },
 ] as const;
@@ -39,8 +40,17 @@ export function Sidebar({
   onCloseMobile: () => void;
 }) {
   const { t } = useTranslation();
-  const role = useAuthStore((s) => s.user?.role);
-  const nav = NAV.filter((item) => !('adminOnly' in item && item.adminOnly) || role === 'admin');
+  const user = useAuthStore((s) => s.user);
+  const selection = selectedTenantFor(user);
+  const organization = user?.organizations?.find((item) => item.id === selection?.organizationId);
+  const store = organization?.stores?.find((item) => item.id === selection?.storeId);
+  const isGlobal = user?.role === 'admin';
+  const isOrganizationAdmin = organization?.membership_role === 'admin';
+  const nav = NAV.filter((item) => {
+    if (!('permission' in item)) return true;
+    if (item.permission === 'manageUsers') return isGlobal || isOrganizationAdmin;
+    return isGlobal || isOrganizationAdmin || store?.access_role === 'admin' || store?.access_role === 'analyst';
+  });
 
   return (
     <>

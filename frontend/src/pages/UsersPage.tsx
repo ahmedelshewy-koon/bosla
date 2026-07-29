@@ -1,511 +1,117 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, KeyRound, Pencil, Plus, ShieldCheck, ShieldOff, UserCheck, UserX, UsersRound } from 'lucide-react';
+import { Plus, ShieldCheck, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { usersApi, type AdminUserRow } from '@/api/endpoints';
+import { organizationUsersApi, type OrganizationUserRow, type StoreGrantInput } from '@/api/endpoints';
 import { extractError } from '@/api/client';
-import { SectionCard } from '@/components/common/Card';
 import { DataTable, Pagination, type Column } from '@/components/common/DataTable';
 import { Modal } from '@/components/common/Modal';
 import { useAuthStore } from '@/stores/auth';
+import { selectedTenantFor } from '@/stores/tenantContext';
 
-const ROLES = ['admin', 'viewer'] as const;
-
-type DialogState =
-  | { kind: 'create' }
-  | { kind: 'edit'; user: AdminUserRow }
-  | { kind: 'reset'; user: AdminUserRow }
-  | { kind: 'toggle-active'; user: AdminUserRow }
-  | null;
-
-type Banner = { tone: 'success' | 'error'; text: string } | null;
+const storeRoles = ['viewer', 'analyst', 'admin'] as const;
 
 export default function UsersPage() {
-  const { t, i18n } = useTranslation(['pages', 'common']);
+  const { i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  const user = useAuthStore((s) => s.user);
+  const selection = selectedTenantFor(user);
+  const organization = user?.organizations?.find((item) => item.id === selection?.organizationId);
+  const canManage = user?.role === 'admin' || organization?.membership_role === 'admin';
   const qc = useQueryClient();
-  const me = useAuthStore((s) => s.user);
-
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [dialog, setDialog] = useState<DialogState>(null);
-  const [banner, setBanner] = useState<Banner>(null);
+  const [status, setStatus] = useState('');
+  const [storeId, setStoreId] = useState('');
+  const [dialog, setDialog] = useState<OrganizationUserRow | 'new' | null>(null);
+  const [notice, setNotice] = useState('');
 
   const query = useQuery({
-    queryKey: ['users', page, q, roleFilter, statusFilter],
-    queryFn: () =>
-      usersApi.list({
-        page,
-        page_size: 25,
-        q: q || undefined,
-        role: roleFilter || undefined,
-        is_active: statusFilter === '' ? undefined : statusFilter === 'active',
-      }),
+    queryKey: ['organization-users', organization?.id, page, q, status, storeId],
+    enabled: !!organization && canManage,
+    queryFn: () => organizationUsersApi.list(organization!.id, {
+      page, page_size: 25, q: q || undefined, status: status || undefined,
+      store_id: storeId ? Number(storeId) : undefined,
+    }),
   });
 
-  function done(messageKey: string) {
-    setDialog(null);
-    setBanner({ tone: 'success', text: t(`pages:users.${messageKey}`) });
-    void qc.invalidateQueries({ queryKey: ['users'] });
-  }
+  if (!organization) return <Empty text={ar ? 'اختر منظمة ومتجرًا أولًا.' : 'Select an organization and store first.'} />;
+  if (!canManage) return <Empty text={ar ? 'هذه الصفحة متاحة لمدير المنظمة فقط.' : 'This page is available to organization administrators only.'} />;
 
-  function fail(error: unknown) {
-    setBanner({ tone: 'error', text: extractError(error) });
-  }
-
-  const toggleActive = useMutation({
-    mutationFn: (user: AdminUserRow) => usersApi.update(user.id, { is_active: !user.is_active }),
-    onSuccess: () => done('updatedSuccess'),
-    onError: (e) => {
-      setDialog(null);
-      fail(e);
-    },
-  });
-
-  const revokeSessions = useMutation({
-    mutationFn: (id: number) => usersApi.revokeSessions(id),
-    onSuccess: () => done('revokedSuccess'),
-    onError: fail,
-  });
-
-  const dateLocale = i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB';
-  const users = query.data?.items ?? [];
-  const activeUsers = query.data?.active_total ?? users.filter((user) => user.is_active).length;
-  const adminUsers = query.data?.admin_total ?? users.filter((user) => user.role === 'admin').length;
-
-  const columns: Column<AdminUserRow>[] = [
-    { key: 'name', header: t('pages:users.name'), render: (u) => <span className="font-medium text-text-main">{u.name}</span> },
-    { key: 'email', header: t('pages:users.email'), render: (u) => <span dir="ltr">{u.email}</span> },
-    {
-      key: 'role',
-      header: t('pages:users.role'),
-      render: (u) => (
-        <span
-          className={
-            u.role === 'admin'
-              ? 'inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary'
-              : 'inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 px-2.5 py-1 text-xs font-semibold text-text-muted'
-          }
-        >
-          {u.role === 'admin' ? <ShieldCheck className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          {t(`pages:users.roles.${u.role}`, { defaultValue: t('pages:users.roles.viewer') })}
-        </span>
-      ),
-    },
-    {
-      key: 'is_active',
-      header: t('pages:users.status'),
-      align: 'center',
-      render: (u) =>
-        u.is_active ? (
-          <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
-            {t('pages:users.active')}
-          </span>
-        ) : (
-          <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger">
-            {t('pages:users.inactive')}
-          </span>
-        ),
-    },
-    {
-      key: 'created_at',
-      header: t('pages:users.created'),
-      render: (u) => (u.created_at ? new Date(u.created_at).toLocaleDateString(dateLocale) : '—'),
-    },
-    {
-      key: 'actions',
-      header: t('pages:users.actions'),
-      align: 'end',
-      render: (u) => (
-        <div className="flex items-center justify-end gap-1">
-          <IconButton title={t('common:actions.edit')} onClick={() => setDialog({ kind: 'edit', user: u })}>
-            <Pencil className="h-4 w-4" />
-          </IconButton>
-          <IconButton title={t('pages:users.resetPassword')} onClick={() => setDialog({ kind: 'reset', user: u })}>
-            <KeyRound className="h-4 w-4" />
-          </IconButton>
-          <IconButton
-            title={t('pages:users.revokeSessions')}
-            onClick={() => revokeSessions.mutate(u.id)}
-            disabled={revokeSessions.isPending}
-          >
-            <ShieldOff className="h-4 w-4" />
-          </IconButton>
-          {u.is_active ? (
-            <IconButton
-              title={t('pages:users.deactivate')}
-              danger
-              disabled={u.id === me?.id}
-              onClick={() => setDialog({ kind: 'toggle-active', user: u })}
-            >
-              <UserX className="h-4 w-4" />
-            </IconButton>
-          ) : (
-            <IconButton title={t('pages:users.activate')} onClick={() => toggleActive.mutate(u)}>
-              <UserCheck className="h-4 w-4" />
-            </IconButton>
-          )}
-        </div>
-      ),
-    },
+  const columns: Column<OrganizationUserRow>[] = [
+    { key: 'name', header: ar ? 'الاسم' : 'Name', render: (row) => <b>{row.name}</b> },
+    { key: 'email', header: ar ? 'البريد الإلكتروني' : 'Email', render: (row) => <span dir="ltr">{row.email}</span> },
+    { key: 'status', header: ar ? 'الحالة' : 'Status', render: (row) => row.status === 'active' ? (ar ? 'نشط' : 'Active') : (ar ? 'غير نشط' : 'Inactive') },
+    { key: 'admin_type', header: ar ? 'نوع الإدارة' : 'Admin type', render: (row) => row.admin_type.replace('_', ' ') },
+    { key: 'stores', header: ar ? 'المتاجر والأدوار' : 'Stores & roles', render: (row) => (
+      <div className="flex max-w-sm flex-wrap gap-1">
+        {row.stores.filter((s) => s.is_active).map((s) => <span className="rounded-full bg-primary/10 px-2 py-1 text-xs" key={s.store_id}>{s.store_name}: {s.role}</span>)}
+      </div>
+    ) },
+    { key: 'last_login_at', header: ar ? 'آخر دخول' : 'Last login', render: (row) => row.last_login_at ? new Date(row.last_login_at).toLocaleDateString(ar ? 'ar-EG' : 'en-GB') : '—' },
+    { key: 'created_at', header: ar ? 'تاريخ الإضافة' : 'Created', render: (row) => new Date(row.created_at).toLocaleDateString(ar ? 'ar-EG' : 'en-GB') },
+    { key: 'added_by', header: ar ? 'أضيف بواسطة' : 'Added by', render: (row) => row.added_by ?? '—' },
+    { key: 'invite_status', header: ar ? 'الدعوة' : 'Invite', render: (row) => row.invite_status },
+    { key: 'actions', header: '', render: (row) => <button className="btn-outline py-1" onClick={() => setDialog(row)}>{ar ? 'إدارة الصلاحيات' : 'Manage permissions'}</button> },
   ];
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-extrabold text-text-main">{t('pages:users.title')}</h2>
-        <p className="mt-1 text-sm text-text-muted">{t('pages:users.subtitle')}</p>
-      </div>
-
-      {banner && (
-        <div
-          className={
-            banner.tone === 'success'
-              ? 'rounded-lg bg-success/10 px-3 py-2 text-sm text-success'
-              : 'rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger'
-          }
-          role="status"
-        >
-          {banner.text}
-        </div>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <SummaryCard icon={<UsersRound className="h-5 w-5" />} label={t('pages:users.totalUsers')} value={query.data?.total ?? 0} />
-        <SummaryCard icon={<UserCheck className="h-5 w-5" />} label={t('pages:users.activeUsers')} value={activeUsers} tone="success" />
-        <SummaryCard icon={<ShieldCheck className="h-5 w-5" />} label={t('pages:users.adminUsers')} value={adminUsers} tone="primary" />
-      </div>
-
-      <SectionCard
-        title={t('pages:users.listTitle')}
-        action={
-          <button className="btn-primary" onClick={() => setDialog({ kind: 'create' })}>
-            <Plus className="h-4 w-4" /> {t('pages:users.addUser')}
-          </button>
-        }
-      >
-        <div className="mb-4 flex flex-wrap items-end gap-2">
-          <div className="flex flex-col">
-            <label className="mb-1 text-[11px] text-text-muted">{t('common:actions.search')}</label>
-            <input
-              className="input w-56 py-1.5"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t('pages:users.searchPlaceholder')}
-            />
-          </div>
-          <div className="flex flex-col">
-            <label className="mb-1 text-[11px] text-text-muted">{t('pages:users.role')}</label>
-            <select
-              className="input w-40 py-1.5"
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t('pages:users.allRoles')}</option>
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {t(`pages:users.roles.${r}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col">
-            <label className="mb-1 text-[11px] text-text-muted">{t('pages:users.status')}</label>
-            <select
-              className="input w-40 py-1.5"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t('pages:users.allStatuses')}</option>
-              <option value="active">{t('pages:users.active')}</option>
-              <option value="inactive">{t('pages:users.inactive')}</option>
-            </select>
-          </div>
-        </div>
-
-        <DataTable columns={columns} rows={users} loading={query.isLoading} />
-        <Pagination
-          page={query.data?.page ?? page}
-          pages={query.data?.pages ?? 1}
-          total={query.data?.total ?? 0}
-          onPage={setPage}
-        />
-      </SectionCard>
-
-      {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
-        <UserFormDialog
-          user={dialog.kind === 'edit' ? dialog.user : null}
-          onClose={() => setDialog(null)}
-          onSaved={() => done(dialog.kind === 'edit' ? 'updatedSuccess' : 'createdSuccess')}
-        />
-      )}
-
-      {dialog?.kind === 'reset' && (
-        <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onSaved={() => done('resetSuccess')} />
-      )}
-
-      {dialog?.kind === 'toggle-active' && (
-        <Modal open title={t('pages:users.deactivate')} onClose={() => setDialog(null)}>
-          <p className="mb-4 text-sm text-text-main">
-            {t('pages:users.confirmDeactivate', { name: dialog.user.name })}
-          </p>
-          <div className="flex justify-end gap-2">
-            <button className="btn-outline" onClick={() => setDialog(null)}>
-              {t('common:actions.cancel')}
-            </button>
-            <button
-              className="btn-primary bg-danger hover:bg-danger/90"
-              disabled={toggleActive.isPending}
-              onClick={() => toggleActive.mutate(dialog.user)}
-            >
-              {t('pages:users.deactivate')}
-            </button>
-          </div>
-        </Modal>
-      )}
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between">
+      <div><h2 className="text-xl font-extrabold">{ar ? 'مستخدمو المنظمة' : 'Organization users'}</h2>
+        <p className="text-sm text-text-muted">{organization.name} · {ar ? 'صلاحيات منفصلة لكل متجر' : 'Per-store access control'}</p></div>
+      <button className="btn-primary" onClick={() => setDialog('new')}><Plus className="h-4 w-4" />{ar ? 'إضافة مستخدم' : 'Add user'}</button>
     </div>
-  );
-}
-
-function SummaryCard({
-  icon,
-  label,
-  value,
-  tone = 'neutral',
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  tone?: 'neutral' | 'success' | 'primary';
-}) {
-  const toneClass =
-    tone === 'success'
-      ? 'bg-success/10 text-success'
-      : tone === 'primary'
-        ? 'bg-primary/10 text-primary'
-        : 'bg-slate-500/10 text-text-muted';
-
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm">
-      <div className={`grid h-10 w-10 place-items-center rounded-xl ${toneClass}`}>{icon}</div>
-      <div>
-        <p className="text-xs text-text-muted">{label}</p>
-        <p className="text-xl font-extrabold text-text-main">{value}</p>
-      </div>
+    {notice && <div role="status" className="rounded-lg bg-primary/10 p-3 text-sm">{notice}</div>}
+    <div className="flex flex-wrap gap-2">
+      <input className="input" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={ar ? 'بحث بالاسم أو البريد' : 'Search name or email'} />
+      <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{ar ? 'كل الحالات' : 'All statuses'}</option><option value="active">{ar ? 'نشط' : 'Active'}</option><option value="inactive">{ar ? 'غير نشط' : 'Inactive'}</option></select>
+      <select className="input" value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">{ar ? 'كل المتاجر' : 'All stores'}</option>{organization.stores?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
     </div>
-  );
+    <DataTable columns={columns} rows={query.data?.items ?? []} loading={query.isLoading} />
+    <Pagination page={page} pages={query.data?.pages ?? 1} total={query.data?.total ?? 0} onPage={setPage} />
+    {dialog && <UserDialog organizationId={organization.id} stores={organization.stores ?? []} user={dialog === 'new' ? null : dialog} ar={ar}
+      onClose={() => setDialog(null)} onSaved={(message) => { setDialog(null); setNotice(message); void qc.invalidateQueries({ queryKey: ['organization-users'] }); void qc.invalidateQueries({ queryKey: ['auth'] }); }} />}
+  </div>;
 }
 
-function IconButton({
-  title,
-  onClick,
-  children,
-  danger,
-  disabled,
-}: {
-  title: string;
-  onClick: () => void;
-  children: React.ReactNode;
-  danger?: boolean;
-  disabled?: boolean;
+function UserDialog({ organizationId, stores, user, ar, onClose, onSaved }: {
+  organizationId: number; stores: { id: number; name: string }[]; user: OrganizationUserRow | null;
+  ar: boolean; onClose: () => void; onSaved: (message: string) => void;
 }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      disabled={disabled}
-      className={
-        'rounded-lg p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ' +
-        (danger
-          ? 'text-danger hover:bg-danger/10'
-          : 'text-text-muted hover:bg-primary-light/60 hover:text-text-main')
-      }
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <label className="mb-1 block text-xs font-medium text-text-muted">{children}</label>;
-}
-
-function UserFormDialog({
-  user,
-  onClose,
-  onSaved,
-}: {
-  user: AdminUserRow | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { t } = useTranslation(['pages', 'common']);
-  const me = useAuthStore((s) => s.user);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
-  const [role, setRole] = useState<string>(user?.role ?? 'viewer');
-  const [isActive, setIsActive] = useState(user?.is_active ?? true);
-  const [password, setPassword] = useState('');
+  const [organizationRole, setOrganizationRole] = useState<string>(user?.organization_role ?? 'viewer');
+  const [active, setActive] = useState(user?.status !== 'inactive');
+  const [grants, setGrants] = useState<Record<number, string>>(
+    Object.fromEntries((user?.stores ?? []).filter((s) => s.is_active).map((s) => [s.store_id, s.role])),
+  );
   const [error, setError] = useState('');
-
-  const save = useMutation({
-    mutationFn: () =>
-      user
-        ? usersApi.update(user.id, { name, email, role, is_active: isActive })
-        : usersApi.create({ name, email, role, password, is_active: isActive }),
-    onSuccess: onSaved,
+  const save = useMutation<unknown, unknown, void>({
+    mutationFn: () => {
+      const storesPayload: StoreGrantInput[] = Object.entries(grants).filter(([, role]) => role).map(([id, role]) => ({ store_id: Number(id), role }));
+      return user
+        ? organizationUsersApi.update(organizationId, user.id, { organization_role: organizationRole, is_active: active, stores: storesPayload })
+        : organizationUsersApi.create(organizationId, { name, email, organization_role: organizationRole, stores: storesPayload });
+    },
+    onSuccess: (result) => onSaved(!user && (result as { invite_status?: string }).invite_status === 'not_created'
+      ? (ar ? 'أضيف حساب داخلي موقوف. لم تُنشأ دعوة ولم يُرسل بريد خارجي.' : 'Inactive internal account added. No invitation or external email was created.')
+      : (ar ? 'حُفظت الصلاحيات وأُلغيت الجلسات القديمة.' : 'Permissions saved and prior sessions revoked.')),
     onError: (e) => setError(extractError(e)),
   });
-
-  return (
-    <Modal open title={user ? t('pages:users.editUser') : t('pages:users.addUser')} onClose={onClose}>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError('');
-          save.mutate();
-        }}
-      >
-        <div>
-          <FieldLabel>{t('pages:users.name')}</FieldLabel>
-          <input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} required />
-        </div>
-        <div>
-          <FieldLabel>{t('pages:users.email')}</FieldLabel>
-          <input
-            className="input w-full"
-            type="email"
-            dir="ltr"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div>
-          <FieldLabel>{t('pages:users.role')}</FieldLabel>
-          <select className="input w-full" value={role} onChange={(e) => setRole(e.target.value)}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {t(`pages:users.roles.${r}`)}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-[11px] text-text-muted">
-            {t(role === 'admin' ? 'pages:users.adminRoleHint' : 'pages:users.viewerRoleHint')}
-          </p>
-        </div>
-        {!user && (
-          <div>
-            <FieldLabel>{t('pages:users.password')}</FieldLabel>
-            <input
-              className="input w-full"
-              type="password"
-              dir="ltr"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-            />
-            <p className="mt-1 text-[11px] text-text-muted">{t('pages:users.passwordHint')}</p>
-          </div>
-        )}
-        <label className="flex items-center gap-2 text-sm text-text-main">
-          <input
-            type="checkbox"
-            checked={isActive}
-            disabled={user != null && user.id === me?.id}
-            onChange={(e) => setIsActive(e.target.checked)}
-          />
-          {t('pages:users.active')}
-        </label>
-
-        {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className="btn-outline" onClick={onClose}>
-            {t('common:actions.cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={save.isPending}>
-            {t('common:actions.save')}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
+  return <Modal open title={user ? (ar ? 'إدارة الصلاحيات' : 'Manage permissions') : (ar ? 'إضافة مستخدم' : 'Add user')} onClose={onClose}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      {!user && <><input required className="input w-full" value={name} onChange={(e) => setName(e.target.value)} placeholder={ar ? 'الاسم' : 'Name'} />
+        <input required type="email" dir="ltr" className="input w-full" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ar ? 'البريد الإلكتروني' : 'Email'} /></>}
+      <label className="block text-sm">{ar ? 'دور المنظمة' : 'Organization role'}<select className="input mt-1 w-full" value={organizationRole} onChange={(e) => setOrganizationRole(e.target.value)}><option value="viewer">{ar ? 'عضو' : 'Member'}</option><option value="admin">{ar ? 'مدير منظمة' : 'Organization admin'}</option></select></label>
+      <div className="space-y-2"><b className="text-sm">{ar ? 'صلاحيات المتاجر' : 'Store permissions'}</b>{stores.map((store) => <label className="flex items-center justify-between gap-3" key={store.id}><span>{store.name}</span><select className="input py-1" value={grants[store.id] ?? ''} onChange={(e) => setGrants({ ...grants, [store.id]: e.target.value })}><option value="">{ar ? 'بدون وصول' : 'No access'}</option>{storeRoles.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>)}</div>
+      {user && <label className="flex gap-2"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />{ar ? 'عضوية نشطة' : 'Active membership'}</label>}
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div className="flex justify-end gap-2"><button type="button" className="btn-outline" onClick={onClose}>{ar ? 'إلغاء' : 'Cancel'}</button><button className="btn-primary" disabled={save.isPending}>{ar ? 'حفظ' : 'Save'}</button></div>
+    </form>
+  </Modal>;
 }
 
-function ResetPasswordDialog({
-  user,
-  onClose,
-  onSaved,
-}: {
-  user: AdminUserRow;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { t } = useTranslation(['pages', 'common']);
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  const reset = useMutation({
-    mutationFn: () => usersApi.resetPassword(user.id, password),
-    onSuccess: onSaved,
-    onError: (e) => setError(extractError(e)),
-  });
-
-  return (
-    <Modal open title={t('pages:users.resetPassword')} onClose={onClose}>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError('');
-          reset.mutate();
-        }}
-      >
-        <p className="text-sm text-text-muted">
-          {t('pages:users.resetPasswordFor', { name: user.name })}
-        </p>
-        <div>
-          <FieldLabel>{t('pages:users.newPassword')}</FieldLabel>
-          <input
-            className="input w-full"
-            type="password"
-            dir="ltr"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
-          <p className="mt-1 text-[11px] text-text-muted">{t('pages:users.passwordHint')}</p>
-        </div>
-        {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className="btn-outline" onClick={onClose}>
-            {t('common:actions.cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={reset.isPending}>
-            {t('common:actions.save')}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
+function Empty({ text }: { text: string }) {
+  return <div className="grid min-h-64 place-items-center text-center text-text-muted"><div><UsersRound className="mx-auto mb-3 h-10 w-10" /><ShieldCheck className="hidden" />{text}</div></div>;
 }

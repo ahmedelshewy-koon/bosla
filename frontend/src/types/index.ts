@@ -27,7 +27,7 @@ export interface User {
   default_store_id?: number | null;
 }
 
-export type TenantRole = 'admin' | 'viewer';
+export type TenantRole = 'global_admin' | 'admin' | 'viewer';
 
 export interface TenantStore {
   id: number;
@@ -40,6 +40,7 @@ export interface TenantStore {
   timezone: string;
   currency: string;
   is_active: boolean;
+  access_role?: 'admin' | 'analyst' | 'viewer';
   created_at: string;
   updated_at: string;
   connection_status?: 'not_connected';

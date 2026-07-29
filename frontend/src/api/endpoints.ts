@@ -379,6 +379,24 @@ export const usersApi = {
   sessions: (id: number) => get<{ user_id: number; sessions: UserSessionRow[] }>(`/users/${id}/sessions`),
 };
 
+export interface StoreGrantInput { store_id: number; role: string }
+export interface OrganizationUserRow {
+  membership_id: number; id: number; name: string; email: string;
+  status: 'active' | 'inactive'; admin_type: 'global' | 'organization' | 'none';
+  organization_role: 'admin' | 'viewer';
+  stores: { store_id: number; store_name: string; role: string; is_active: boolean }[];
+  last_login_at: string | null; created_at: string; added_by: string | null;
+  invite_status: string;
+}
+export const organizationUsersApi = {
+  list: (organizationId: number, opts: { page?: number; page_size?: number; q?: string; status?: string; store_id?: number }) =>
+    get<Paginated<OrganizationUserRow>>(`/organizations/${organizationId}/users`, clean(opts)),
+  create: (organizationId: number, body: { name: string; email: string; organization_role: string; stores: StoreGrantInput[] }) =>
+    post<{ id: number; created: boolean; invite_status: string }>(`/organizations/${organizationId}/users`, body),
+  update: (organizationId: number, userId: number, body: { organization_role?: string; is_active?: boolean; stores?: StoreGrantInput[] }) =>
+    put<{ updated: boolean; sessions_revoked: boolean }>(`/organizations/${organizationId}/users/${userId}`, body),
+};
+
 // ---- Integrations ----
 export const integrationsApi = {
   list: () => get<IntegrationRow[]>('/integrations'),
