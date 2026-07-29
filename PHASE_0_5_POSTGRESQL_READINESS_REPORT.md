@@ -35,6 +35,8 @@ considered transferred.
   - `52d9875` — `chore: remove unused Render blueprint`
   - `a7ca848` — `docs: synchronize local deployment and operations`
   - `2263d8f` — `docs: add Phase 0 stabilization report`
+  - `85a6a65` — `docs: add Phase 0.5 PostgreSQL readiness report`
+  - `89efea9` — `fix: keep custom integration editor in English`
 - No push, deployment, pull request, or remote mutation was performed.
 
 ## C. Purple Database Read-Only Findings
@@ -121,6 +123,8 @@ considered transferred.
 - Lint: `0 errors`, `3 existing fast-refresh warnings`.
 - TypeScript check: passed.
 - Production build: passed.
+- The final custom-integration editor adjustment passed its 16 focused tests,
+  lint with no errors, and TypeScript checking.
 
 ## M. render.yaml Decision
 
@@ -139,10 +143,18 @@ considered transferred.
 
 ## O. Clean Checkout Results
 
-- Pending final validation from a separate clean worktree at the latest report
-  commit.
-- The clean worktree will use only disposable databases on the isolated
-  PostgreSQL cluster and will not connect to `bosla_fresh` or Purple.
+- A separate detached worktree was created from commit `85a6a65`.
+- Ruff passed.
+- PostgreSQL parity: `8 passed`.
+- Full backend suite: `233 passed`, `8 skipped`, `0 failed`.
+- Frontend tests: `50 passed`.
+- Frontend lint: `0 errors`, `3 warnings`.
+- TypeScript check and production build passed.
+- Health and readiness endpoints returned HTTP `200` against `bosla_fresh`.
+- The clean worktree and original worktree were clean before the later,
+  preserved editor-language adjustment.
+- A final clean rerun is required after this report update so the baseline tag
+  points to the complete commit set.
 
 ## P. Phase 0 Baseline Commit and Local Tag
 
@@ -158,7 +170,10 @@ considered transferred.
 4. Sales source files have not yet been imported into `bosla_fresh`.
 5. Sales, order, customer, payment, and reconciliation totals have not yet been
    compared with approved source totals.
-6. Phase 1 must not start until data import and numeric verification pass.
+6. `npm ci` reported 12 dependency advisories: 5 moderate, 6 high, and 1
+   critical. They require a dedicated dependency review rather than an
+   automatic breaking `npm audit fix`.
+7. Phase 1 must not start until data import and numeric verification pass.
 
 ## R. Exact Next Safe Step
 
