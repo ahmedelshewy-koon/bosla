@@ -8,6 +8,7 @@ import i18n from '@/lib/i18n';
 import { resolveTitleKey } from '@/lib/routeTitles';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
+import { StoreSelector } from '@/components/common/StoreSelector';
 
 export function Header({
   onToggleSidebar,
@@ -43,6 +44,7 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-1.5">
+        <StoreSelector />
         <button
           className="btn-ghost"
           title="Language"

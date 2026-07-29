@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 
 import { useAuthStore } from '@/stores/auth';
+import { selectedTenantFor } from '@/stores/tenantContext';
 import type { ApiError } from '@/types';
 
 export const api = axios.create({
@@ -13,7 +14,13 @@ export const api = axios.create({
 // Attach the in-memory access token to every request.
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
+  const user = useAuthStore.getState().user;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  const tenant = selectedTenantFor(user);
+  if (tenant) {
+    config.headers['X-Organization-ID'] = String(tenant.organizationId);
+    config.headers['X-Store-ID'] = String(tenant.storeId);
+  }
   return config;
 });
 

@@ -23,6 +23,7 @@
     "notAvailable": "N/A", "noTime": "Time unavailable", "new": "New", "empty": "No content"
   },
   "theme": { "light": "Light", "dark": "Dark" },
+  "storeSelector": { "label": "Active store", "empty": "No active store" },
   "currency": "SAR",
   "common": {
     "total": "Total", "count": "Count", "share": "Share", "all": "All", "from": "From", "to": "To",

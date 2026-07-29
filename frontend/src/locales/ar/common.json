@@ -59,6 +59,7 @@
     "empty": "لا يوجد محتوى"
   },
   "theme": { "light": "الوضع الفاتح", "dark": "الوضع الداكن" },
+  "storeSelector": { "label": "المتجر النشط", "empty": "لا يوجد متجر نشط" },
   "currency": "⃁",
   "common": {
     "total": "الإجمالي",

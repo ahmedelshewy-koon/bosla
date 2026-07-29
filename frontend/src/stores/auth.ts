@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { authApi } from '@/api/endpoints';
 import type { User } from '@/types';
+import { useTenantContextStore } from '@/stores/tenantContext';
 
 /**
  * Authentication state — memory only, by design.
@@ -38,12 +39,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   login: async (email, password) => {
     const { tokens, user } = await authApi.login(email, password);
+    useTenantContextStore.getState().ensureDefault(user);
     set({ accessToken: tokens.access_token, user, status: 'authenticated' });
   },
 
   restore: async () => {
     try {
       const data = await authApi.refresh();
+      useTenantContextStore.getState().ensureDefault(data.user);
       set({ accessToken: data.access_token, user: data.user, status: 'authenticated' });
     } catch {
       set({ accessToken: null, user: null, status: 'anonymous' });
@@ -53,6 +56,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   refresh: async () => {
     try {
       const data = await authApi.refresh();
+      useTenantContextStore.getState().ensureDefault(data.user);
       set({ accessToken: data.access_token, user: data.user, status: 'authenticated' });
       return data.access_token;
     } catch {
@@ -70,5 +74,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     get().clearSession();
   },
 
-  clearSession: () => set({ accessToken: null, user: null, status: 'anonymous' }),
+  clearSession: () => {
+    const userId = get().user?.id;
+    if (userId) useTenantContextStore.getState().clearUser(userId);
+    set({ accessToken: null, user: null, status: 'anonymous' });
+  },
 }));
