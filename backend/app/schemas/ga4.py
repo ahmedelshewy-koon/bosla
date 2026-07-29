@@ -30,10 +30,6 @@ class GA4StatusOut(BaseModel):
     updated_at: datetime | None
 
 
-class GA4OAuthStartOut(BaseModel):
-    authorize_url: str
-
-
 class GA4PropertyOption(BaseModel):
     account_id: str
     account_name: str

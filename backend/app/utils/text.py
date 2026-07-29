@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 
 # Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) → ASCII digits.
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
@@ -52,15 +51,3 @@ def normalize_column_name(name: str) -> str:
     text = re.sub(r"[\s\-]+", "_", text)
     text = re.sub(r"_+", "_", text)
     return text.strip("_")
-
-
-def slugify_ascii(value: str) -> str:
-    """Best-effort ASCII slug (used for product/vendor URL keys)."""
-    value = strip_invisible(str(value)).strip().lower()
-    ascii_value = (
-        unicodedata.normalize("NFKD", value)
-        .encode("ascii", "ignore")
-        .decode("ascii")
-    )
-    ascii_value = re.sub(r"[^a-z0-9]+", "-", ascii_value).strip("-")
-    return ascii_value or "item"
