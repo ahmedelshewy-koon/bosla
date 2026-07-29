@@ -15,8 +15,9 @@ from app.core.exceptions import AuthError, ForbiddenError
 from app.core.security import decode_token
 from app.database.session import get_db
 from app.models.user import User
+from app.models.audit_log import AuditLog
 from app.core.store_scope import reset_store_id, set_store_id
-from app.models.tenant import Organization, OrganizationMembership, Store
+from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
 
 
 def get_current_user(
@@ -62,7 +63,7 @@ class TenantContext:
     """Request-local, backend-verified tenant selection."""
 
     organization: Organization
-    membership: OrganizationMembership
+    membership: OrganizationMembership | None
     user: User
     store: Store | None = None
 
@@ -75,6 +76,18 @@ def _tenant_not_found() -> None:
         "المنظمة أو المورد المطلوب غير موجود.",
         "The requested tenant resource was not found.",
     )
+
+
+def _audit_global_store_access(db: Session, user: User, store: Store) -> None:
+    if user.role == UserRole.ADMIN.value:
+        db.add(AuditLog(
+            user_id=user.id,
+            action="admin_store_access",
+            entity_type="store",
+            entity_id=store.id,
+            audit_metadata={"organization_id": store.organization_id},
+        ))
+        db.commit()
 
 
 def get_tenant_context(
@@ -92,7 +105,7 @@ def get_tenant_context(
             OrganizationMembership.is_active.is_(True),
         )
     ).scalar_one_or_none()
-    if membership is None:
+    if membership is None and user.role != UserRole.ADMIN.value:
         _tenant_not_found()
     return TenantContext(
         organization=organization, membership=membership, user=user
@@ -115,7 +128,7 @@ def get_tenant_management_context(
             OrganizationMembership.is_active.is_(True),
         )
     ).scalar_one_or_none()
-    if membership is None:
+    if membership is None and user.role != UserRole.ADMIN.value:
         _tenant_not_found()
     return TenantContext(
         organization=organization, membership=membership, user=user
@@ -125,7 +138,9 @@ def get_tenant_management_context(
 def require_tenant_admin(
     context: TenantContext = Depends(get_tenant_context),
 ) -> TenantContext:
-    if context.membership.role != UserRole.ADMIN.value:
+    if context.user.role != UserRole.ADMIN.value and (
+        context.membership is None or context.membership.role != UserRole.ADMIN.value
+    ):
         raise ForbiddenError(
             "لا تملك صلاحية إدارة هذه المنظمة.",
             "Tenant administrator permission is required.",
@@ -136,7 +151,9 @@ def require_tenant_admin(
 def require_tenant_management_admin(
     context: TenantContext = Depends(get_tenant_management_context),
 ) -> TenantContext:
-    if context.membership.role != UserRole.ADMIN.value:
+    if context.user.role != UserRole.ADMIN.value and (
+        context.membership is None or context.membership.role != UserRole.ADMIN.value
+    ):
         raise ForbiddenError(
             "لا تملك صلاحية إدارة هذه المنظمة.",
             "Tenant administrator permission is required.",
@@ -159,6 +176,19 @@ def get_store_tenant_context(
     ).scalar_one_or_none()
     if store is None:
         _tenant_not_found()
+    _audit_global_store_access(db, context.user, store)
+    if context.user.role != UserRole.ADMIN.value:
+        permission = db.execute(
+            select(StoreMembership).where(
+                StoreMembership.store_id == store.id,
+                StoreMembership.user_id == context.user.id,
+                StoreMembership.is_active.is_(True),
+            )
+        ).scalar_one_or_none()
+        if permission is None and (
+            context.membership is None or context.membership.role != UserRole.ADMIN.value
+        ):
+            _tenant_not_found()
     return TenantContext(
         organization=context.organization,
         membership=context.membership,
@@ -167,10 +197,34 @@ def get_store_tenant_context(
     )
 
 
-def require_store_tenant_admin(
-    context: TenantContext = Depends(get_store_tenant_context),
+def get_store_management_context(
+    organization_id: int,
+    store_id: int,
+    context: TenantContext = Depends(get_tenant_management_context),
+    db: Session = Depends(get_db),
 ) -> TenantContext:
-    if context.membership.role != UserRole.ADMIN.value:
+    """Resolve active or inactive stores for authorized management actions."""
+    store = db.execute(select(Store).where(
+        Store.id == store_id, Store.organization_id == organization_id
+    )).scalar_one_or_none()
+    if store is None:
+        _tenant_not_found()
+    return TenantContext(organization=context.organization, membership=context.membership,
+                         user=context.user, store=store)
+
+
+def require_store_tenant_admin(
+    context: TenantContext = Depends(get_store_management_context),
+    db: Session = Depends(get_db),
+) -> TenantContext:
+    store_role = db.execute(select(StoreMembership.role).where(
+        StoreMembership.store_id == context.store.id,
+        StoreMembership.user_id == context.user.id,
+        StoreMembership.is_active.is_(True),
+    )).scalar_one_or_none()
+    if context.user.role != UserRole.ADMIN.value and (
+        context.membership is None or context.membership.role != UserRole.ADMIN.value
+    ) and store_role != UserRole.ADMIN.value:
         raise ForbiddenError(
             "لا تملك صلاحية إدارة هذا المتجر.",
             "Tenant administrator permission is required.",
@@ -195,7 +249,27 @@ async def get_request_store_context(
     if (x_organization_id is None) != (x_store_id is None):
         _tenant_not_found()
 
-    if x_organization_id is None:
+    if user.role == UserRole.ADMIN.value and x_organization_id is None:
+        row = db.execute(
+            select(Organization, Store)
+            .join(Store, Store.organization_id == Organization.id)
+            .where(Organization.is_active.is_(True), Store.is_active.is_(True))
+            .order_by(Organization.created_at, Store.created_at, Store.id)
+        ).first()
+        row = (row[0], None, row[1]) if row else None
+    elif user.role == UserRole.ADMIN.value:
+        row = db.execute(
+            select(Organization, Store)
+            .join(Store, Store.organization_id == Organization.id)
+            .where(
+                Organization.id == x_organization_id,
+                Store.id == x_store_id,
+                Organization.is_active.is_(True),
+                Store.is_active.is_(True),
+            )
+        ).first()
+        row = (row[0], None, row[1]) if row else None
+    elif x_organization_id is None:
         row = db.execute(
             select(Organization, OrganizationMembership, Store)
             .join(
@@ -203,11 +277,17 @@ async def get_request_store_context(
                 OrganizationMembership.organization_id == Organization.id,
             )
             .join(Store, Store.organization_id == Organization.id)
+            .join(
+                StoreMembership,
+                (StoreMembership.store_id == Store.id)
+                & (StoreMembership.user_id == user.id),
+            )
             .where(
                 OrganizationMembership.user_id == user.id,
                 OrganizationMembership.is_active.is_(True),
                 Organization.is_active.is_(True),
                 Store.is_active.is_(True),
+                StoreMembership.is_active.is_(True),
             )
             .order_by(
                 OrganizationMembership.created_at,
@@ -224,6 +304,11 @@ async def get_request_store_context(
                 OrganizationMembership.organization_id == Organization.id,
             )
             .join(Store, Store.organization_id == Organization.id)
+            .join(
+                StoreMembership,
+                (StoreMembership.store_id == Store.id)
+                & (StoreMembership.user_id == user.id),
+            )
             .where(
                 Organization.id == x_organization_id,
                 Store.id == x_store_id,
@@ -232,11 +317,13 @@ async def get_request_store_context(
                 OrganizationMembership.is_active.is_(True),
                 Organization.is_active.is_(True),
                 Store.is_active.is_(True),
+                StoreMembership.is_active.is_(True),
             )
         ).first()
     if row is None:
         _tenant_not_found()
     organization, membership, store = row
+    _audit_global_store_access(db, user, store)
     context = TenantContext(
         organization=organization,
         membership=membership,
@@ -252,10 +339,58 @@ async def get_request_store_context(
 
 def require_store_writer(
     context: TenantContext = Depends(get_request_store_context),
+    db: Session = Depends(get_db),
 ) -> User:
-    if context.membership.role != UserRole.ADMIN.value:
+    if context.user.role == UserRole.ADMIN.value:
+        return context.user
+    if context.membership is not None and context.membership.role == UserRole.ADMIN.value:
+        return context.user
+    permission = db.execute(
+        select(StoreMembership.role).where(
+            StoreMembership.store_id == context.store.id,
+            StoreMembership.user_id == context.user.id,
+            StoreMembership.is_active.is_(True),
+        )
+    ).scalar_one_or_none()
+    if permission not in (UserRole.ADMIN.value, UserRole.ANALYST.value):
         raise ForbiddenError(
             "لا تملك صلاحية تعديل بيانات هذا المتجر.",
             "Tenant administrator permission is required for this operation.",
         )
+    return context.user
+
+
+def require_store_admin(
+    context: TenantContext = Depends(get_request_store_context),
+    db: Session = Depends(get_db),
+) -> User:
+    if context.user.role == UserRole.ADMIN.value or (
+        context.membership is not None and context.membership.role == UserRole.ADMIN.value
+    ):
+        return context.user
+    role = db.execute(select(StoreMembership.role).where(
+        StoreMembership.store_id == context.store.id,
+        StoreMembership.user_id == context.user.id,
+        StoreMembership.is_active.is_(True),
+    )).scalar_one_or_none()
+    if role != UserRole.ADMIN.value:
+        raise ForbiddenError("تحتاج إلى صلاحية مدير المتجر.", "Store administrator permission is required.")
+    return context.user
+
+
+def require_store_exporter(
+    context: TenantContext = Depends(get_request_store_context),
+    db: Session = Depends(get_db),
+) -> User:
+    if context.user.role == UserRole.ADMIN.value or (
+        context.membership is not None and context.membership.role == UserRole.ADMIN.value
+    ):
+        return context.user
+    role = db.execute(select(StoreMembership.role).where(
+        StoreMembership.store_id == context.store.id,
+        StoreMembership.user_id == context.user.id,
+        StoreMembership.is_active.is_(True),
+    )).scalar_one_or_none()
+    if role not in (UserRole.ADMIN.value, UserRole.ANALYST.value):
+        raise ForbiddenError("لا تملك صلاحية التصدير.", "Export permission is required.")
     return context.user

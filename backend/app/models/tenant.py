@@ -65,6 +65,35 @@ class Store(Base, TimestampMixin):
     organization: Mapped[Organization] = relationship(back_populates="stores")
 
 
+class StoreMembership(Base, TimestampMixin):
+    """A user's explicit, revocable role in one store."""
+
+    __tablename__ = "store_memberships"
+    __table_args__ = (
+        UniqueConstraint("store_id", "user_id", name="uq_store_memberships_store_user"),
+        CheckConstraint(
+            f"role IN ('{UserRole.ADMIN.value}', '{UserRole.ANALYST.value}', '{UserRole.VIEWER.value}')",
+            name="ck_store_memberships_role",
+        ),
+        Index("ix_store_memberships_store_id", "store_id"),
+        Index("ix_store_memberships_user_id", "user_id"),
+        Index("ix_store_memberships_active", "is_active"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(
+        ForeignKey("stores.id", ondelete="RESTRICT"), nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    granted_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class OrganizationMembership(Base, TimestampMixin):
     __tablename__ = "organization_memberships"
     __table_args__ = (

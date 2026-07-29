@@ -11,7 +11,7 @@ from app.core.security import create_token, hash_password
 from app.database.session import Base, get_db
 from app.main import app
 from app.models.audit_log import AuditLog
-from app.models.tenant import Organization, OrganizationMembership, Store
+from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
 from app.models.user import User
 from app.services.tenant_bootstrap import bootstrap_default_tenant
 
@@ -91,6 +91,11 @@ def tenant_client(tmp_path, monkeypatch):
                 ),
             ]
         )
+        db.flush()
+        db.add(StoreMembership(
+            store_id=store_a.id, user_id=viewer.id, role="viewer", is_active=True,
+            granted_by_id=admin.id,
+        ))
         db.commit()
         ids = {
             "admin": admin.id,
@@ -131,7 +136,7 @@ def test_organization_crud_and_global_slug_uniqueness(tenant_client):
 
     listed = client.get("/api/organizations", headers=admin)
     assert listed.status_code == 200
-    assert [row["slug"] for row in listed.json()["data"]] == ["alpha"]
+    assert [row["slug"] for row in listed.json()["data"]] == ["alpha", "beta"]
 
     created = client.post(
         "/api/organizations",
@@ -157,11 +162,11 @@ def test_organization_crud_and_global_slug_uniqueness(tenant_client):
     assert updated.status_code == 200
     assert updated.json()["data"]["slug"] == "gamma-renamed"
 
-    # A global Admin gets no automatic access without a tenant membership.
-    denied = client.get(
+    # Global administrators can manage every organization without a local membership.
+    allowed = client.get(
         f"/api/organizations/{ids['org_a']}", headers=outsider
     )
-    assert denied.status_code == 404
+    assert allowed.status_code == 200
 
     deactivated = client.patch(
         f"/api/organizations/{gamma['id']}",
@@ -231,7 +236,7 @@ def test_store_crud_normalization_and_cross_tenant_denial(tenant_client):
     assert client.get(
         f"/api/organizations/{ids['org_a']}/stores/{ids['store_a']}",
         headers=outsider,
-    ).status_code == 404
+    ).status_code == 200
 
     assert client.patch(
         f"{base}/{store['id']}", json={"is_active": False}, headers=admin
@@ -293,7 +298,7 @@ def test_auth_me_is_backward_compatible_and_tenant_enriched(tenant_client):
     data = response.json()["data"]
     assert data["id"] == ids["admin"]
     assert data["role"] == "admin"
-    assert data["organizations"][0]["membership_role"] == "admin"
+    assert data["organizations"][0]["membership_role"] == "global_admin"
     assert data["organizations"][0]["stores"][0]["id"] == ids["store_a"]
     assert data["default_organization_id"] == ids["org_a"]
     assert data["default_store_id"] == ids["store_a"]

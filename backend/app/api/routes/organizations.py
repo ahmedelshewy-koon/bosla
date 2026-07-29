@@ -45,6 +45,11 @@ def list_organizations(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if user.role == UserRole.ADMIN.value:
+        organizations = db.execute(
+            select(Organization).order_by(Organization.name, Organization.id)
+        ).scalars().all()
+        return ok([_organization_data(org, "global_admin") for org in organizations])
     rows = db.execute(
         select(Organization, OrganizationMembership.role)
         .join(
@@ -65,7 +70,10 @@ def get_organization(
     context: TenantContext = Depends(get_tenant_context),
 ):
     return ok(
-        _organization_data(context.organization, context.membership.role)
+        _organization_data(
+            context.organization,
+            "global_admin" if context.membership is None else context.membership.role,
+        )
     )
 
 
@@ -121,7 +129,10 @@ def update_organization(
             changes[field] = {"from": getattr(organization, field), "to": value}
             setattr(organization, field, value)
     if not changes:
-        return ok(_organization_data(organization, context.membership.role))
+        return ok(_organization_data(
+            organization,
+            "global_admin" if context.membership is None else context.membership.role,
+        ))
     action = "organizations.update"
     if "is_active" in changes:
         action = (
@@ -146,4 +157,7 @@ def update_organization(
             "Organization slug is already in use.",
         )
     db.refresh(organization)
-    return ok(_organization_data(organization, context.membership.role))
+    return ok(_organization_data(
+        organization,
+        "global_admin" if context.membership is None else context.membership.role,
+    ))

@@ -9,11 +9,12 @@ from app.api.deps import (
     TenantContext,
     get_store_tenant_context,
     get_tenant_context,
+    require_store_tenant_admin,
     require_tenant_admin,
 )
 from app.core.exceptions import NotFoundError, ValidationAppError
 from app.database.session import get_db
-from app.models.tenant import Store
+from app.models.tenant import Store, StoreMembership
 from app.models.customer import Customer
 from app.models.imports import Import
 from app.models.order import Order
@@ -40,6 +41,16 @@ def list_stores(
     context: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ):
+    access_conditions = [Store.organization_id == context.organization.id]
+    if context.user.role != "admin" and (
+        context.membership is None or context.membership.role != "admin"
+    ):
+        access_conditions.append(Store.id.in_(
+            select(StoreMembership.store_id).where(
+                StoreMembership.user_id == context.user.id,
+                StoreMembership.is_active.is_(True),
+            )
+        ))
     last_import = (
         select(
             Import.store_id.label("store_id"),
@@ -70,7 +81,7 @@ def list_stores(
             (Import.store_id == Store.id)
             & (Import.created_at == last_import.c.last_import_at),
         )
-        .where(Store.organization_id == context.organization.id)
+        .where(*access_conditions)
         .group_by(Store.id, last_import.c.last_import_at)
         .order_by(Store.name, Store.id)
     ).all()
@@ -113,6 +124,13 @@ def create_store(
     db.add(store)
     try:
         db.flush()
+        db.add(StoreMembership(
+            store_id=store.id,
+            user_id=context.user.id,
+            role="admin",
+            is_active=True,
+            granted_by_id=context.user.id,
+        ))
         audit_tenant_change(
             db,
             actor_user_id=context.user.id,
@@ -136,7 +154,7 @@ def create_store(
 def update_store(
     store_id: int,
     body: StoreUpdate,
-    context: TenantContext = Depends(require_tenant_admin),
+    context: TenantContext = Depends(require_store_tenant_admin),
     db: Session = Depends(get_db),
 ):
     store = db.execute(

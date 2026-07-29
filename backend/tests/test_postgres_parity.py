@@ -107,7 +107,7 @@ def test_store_isolation_upgrade_from_0016(engine):
         ).scalar_one() == store_id
         assert conn.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalar_one() == "0019_my_stores"
+        ).scalar_one() == "0020_org_users_permissions"
 
 
 def test_ga4_oauth_upgrade_from_0017(engine):
@@ -125,7 +125,7 @@ def test_ga4_oauth_upgrade_from_0017(engine):
         assert "redirect_uri_hash" in state_columns
         assert conn.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalar_one() == "0019_my_stores"
+        ).scalar_one() == "0020_org_users_permissions"
 
 
 def test_upgrade_from_0001_preserves_data(engine):

@@ -15,6 +15,7 @@ from app.api.routes import (
     jobs,
     memberships,
     organizations,
+    organization_users,
     orders,
     payments,
     products,
@@ -56,4 +57,9 @@ api_router.include_router(
     memberships.router,
     prefix="/organizations/{organization_id}/memberships",
     tags=["memberships"],
+)
+api_router.include_router(
+    organization_users.router,
+    prefix="/organizations/{organization_id}/users",
+    tags=["organization-users"],
 )

@@ -18,7 +18,7 @@ from app.models.customer import Customer
 from app.models.imports import Import
 from app.models.integration import Integration
 from app.models.order import Order
-from app.models.tenant import Organization, OrganizationMembership, Store
+from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
 from app.models.user import User
 
 pytestmark = pytest.mark.phase2_store_context
@@ -94,6 +94,10 @@ def isolated_client(tmp_path, monkeypatch):
                 ),
             ]
         )
+        db.add(StoreMembership(
+            store_id=store_a.id, user_id=viewer.id, role="viewer",
+            is_active=True, granted_by_id=admin.id,
+        ))
         db.flush()
         import_a = _import(store_a.id, "a.xlsx", "a" * 64)
         import_b = _import(store_b.id, "b.xlsx", "b" * 64)
@@ -224,13 +228,13 @@ def test_store_lists_and_drilldowns_are_isolated(isolated_client):
     ).status_code == 404
 
 
-def test_manual_store_id_changes_cannot_cross_memberships(isolated_client):
+def test_global_admin_can_cross_memberships_but_mismatched_ids_are_denied(isolated_client):
     client = isolated_client
     ids = client.ids
     denied = _headers(ids, "store_a")
     denied["X-Organization-ID"] = str(ids["org_b"])
     denied["X-Store-ID"] = str(ids["store_c"])
-    assert client.get("/api/orders", headers=denied).status_code == 404
+    assert client.get("/api/orders", headers=denied).status_code == 200
 
     mismatch = _headers(ids, "store_a")
     mismatch["X-Store-ID"] = str(ids["store_c"])

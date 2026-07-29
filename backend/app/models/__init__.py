@@ -15,7 +15,7 @@ from app.models.product_suggestion import ProductSuggestionAction
 from app.models.refresh_session import RefreshSession
 from app.models.source_row import SourceRow
 from app.models.status_mapping import StatusMapping
-from app.models.tenant import Organization, OrganizationMembership, Store
+from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
 from app.models.user import User
 
 __all__ = [
@@ -37,5 +37,6 @@ __all__ = [
     "Organization",
     "OrganizationMembership",
     "Store",
+    "StoreMembership",
     "User",
 ]
