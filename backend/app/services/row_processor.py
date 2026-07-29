@@ -22,7 +22,7 @@ from app.services.excel_parser import ParsedSheet
 from app.services.status_normalizer import normalize_status
 from app.utils.dates import parse_date
 from app.utils.numbers import is_empty_token, parse_number
-from app.utils.payment import is_loyalty_points_payment
+from app.utils.payment import is_loyalty_points_payment, normalize_payment_brand
 from app.utils.phone import normalize_phone
 
 
@@ -178,7 +178,9 @@ def process_rows(
         # --- Payment dimensions (kept separate, section 26) ---
         cr.payment_method = _clean_str(src(raw, SystemField.PAYMENT_METHOD.value))
         cr.payment_type = _clean_str(src(raw, SystemField.PAYMENT_TYPE.value))
-        cr.payment_brand = _clean_str(src(raw, SystemField.PAYMENT_BRAND.value))
+        cr.payment_brand = normalize_payment_brand(
+            _clean_str(src(raw, SystemField.PAYMENT_BRAND.value))
+        )
 
         # --- Numeric fields (section 11) ---
         for field_name in NUMERIC_FIELDS:
@@ -285,7 +287,7 @@ def _validate_presence(
 
 
 def _jsonable(value: object):
-    """Make openpyxl/pandas cell values JSON-serialisable for raw_data storage."""
+    """Make openpyxl cell values JSON-serialisable for raw_data storage."""
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, Decimal):
