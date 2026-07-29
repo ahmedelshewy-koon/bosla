@@ -37,6 +37,7 @@ considered transferred.
   - `2263d8f` — `docs: add Phase 0 stabilization report`
   - `85a6a65` — `docs: add Phase 0.5 PostgreSQL readiness report`
   - `89efea9` — `fix: keep custom integration editor in English`
+  - `0b20648` — `docs: record fresh database validation results`
 - No push, deployment, pull request, or remote mutation was performed.
 
 ## C. Purple Database Read-Only Findings
@@ -151,15 +152,18 @@ considered transferred.
 - Frontend lint: `0 errors`, `3 warnings`.
 - TypeScript check and production build passed.
 - Health and readiness endpoints returned HTTP `200` against `bosla_fresh`.
-- The clean worktree and original worktree were clean before the later,
-  preserved editor-language adjustment.
-- A final clean rerun is required after this report update so the baseline tag
-  points to the complete commit set.
+- Final clean validation was repeated from commit `0b20648` after preserving the
+  editor-language adjustment.
+- Final rerun results: Ruff passed; PostgreSQL parity `8 passed`; backend
+  `233 passed` and `8 skipped`; frontend `50 passed`; lint `0 errors` and
+  `3 warnings`; TypeScript and production build passed.
+- The clean worktree and original worktree were clean after validation.
 
 ## P. Phase 0 Baseline Commit and Local Tag
 
-- Pending completion of clean-checkout gates.
-- No tag has been created yet.
+- Validated source commit: `0b20648dfd2d75ddc6aaa6a745a2627cd6116aa3`.
+- The baseline commit is the commit containing this final report, identified by
+  the local annotated tag `phase-0-baseline`.
 - No branch or tag will be pushed.
 
 ## Q. Remaining Risks
@@ -177,15 +181,15 @@ considered transferred.
 
 ## R. Exact Next Safe Step
 
-1. Complete clean-checkout validation and record the tested commit.
-2. Create the local annotated `phase-0-baseline` tag only if all code gates pass.
-3. Configure the application locally for `bosla_fresh` using the protected
+1. Configure the application locally for `bosla_fresh` using the protected
    credential file outside Git.
-4. Re-import sales data from the original source files.
-5. Verify import counts, rejected rows, order totals, customer totals, revenue,
+2. Re-import sales data from the original source files.
+3. Verify import counts, rejected rows, order totals, customer totals, revenue,
    payment totals, date ranges, and duplicate handling against approved source
    figures.
-6. Start Phase 1 only after the import and reconciliation evidence is accepted.
+4. Review and remediate the reported frontend dependency advisories in a
+   dedicated dependency change.
+5. Start Phase 1 only after the import and reconciliation evidence is accepted.
 
 Do not infer that the old database was migrated. Do not start Phase 1, push, or
 deploy from this report.
