@@ -174,7 +174,12 @@ export default function DashboardPage() {
           <HBarChart data={productSales.data ?? []} categoryKey="product_name" valueKey="total_sales" name={t('dashboard:kpi.totalSales')} />
         </SectionCard>
         <SectionCard title={t('dashboard:sections.salesByBrand')}>
-          <DonutChart data={brands.data ?? []} nameKey="value" valueKey="total_sales" />
+          <DonutChart
+            data={brands.data ?? []}
+            nameKey="value"
+            valueKey="total_sales"
+            legendPosition="side"
+          />
         </SectionCard>
       </div>
 

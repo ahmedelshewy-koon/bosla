@@ -10,6 +10,7 @@ import { KpiCard } from '@/components/common/KpiCard';
 import { ReasonBadge } from '@/components/common/StatusBadge';
 import { toast } from '@/components/common/Toast';
 import { formatCurrency, formatPercent } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth';
 import { useFilterStore } from '@/stores/filters';
 import type { SuggestionRow, SuggestionStatus } from '@/types';
 
@@ -17,6 +18,7 @@ export default function SuggestionsPage() {
   const { t } = useTranslation(['pages', 'domain', 'common']);
   const qc = useQueryClient();
   const applied = useFilterStore((s) => s.applied);
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
   const [includeHandled, setIncludeHandled] = useState(false);
 
   const { data, isLoading } = useQuery({
@@ -101,7 +103,9 @@ export default function SuggestionsPage() {
               header: '',
               align: 'end',
               render: (r) =>
-                r.status === 'pending' ? (
+                !isAdmin ? (
+                  <span className="text-xs text-text-muted">{t('pages:users.viewOnly')}</span>
+                ) : r.status === 'pending' ? (
                   <div className="flex justify-end gap-2">
                     <button
                       className="btn-outline px-2 py-1 text-xs"

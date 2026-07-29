@@ -11,10 +11,7 @@ const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const UploadPage = lazy(() => import('@/pages/UploadPage'));
 const OrdersPage = lazy(() => import('@/pages/OrdersPage'));
 const OrderDetailPage = lazy(() => import('@/pages/OrderDetailPage'));
-const IncompletePage = lazy(() => import('@/pages/IncompletePage'));
-const SuggestionsPage = lazy(() => import('@/pages/SuggestionsPage'));
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'));
-const DataQualityPage = lazy(() => import('@/pages/DataQualityPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const UsersPage = lazy(() => import('@/pages/UsersPage'));
@@ -40,12 +37,19 @@ export default function App() {
         >
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/upload" element={<UploadPage />} />
+          <Route
+            path="/upload"
+            element={
+              <RequireRole roles={['admin']}>
+                <UploadPage />
+              </RequireRole>
+            }
+          />
           <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/incomplete" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
-          <Route path="/incomplete" element={<IncompletePage />} />
-          <Route path="/suggestions" element={<SuggestionsPage />} />
-          {/* «العملاء/الموردون/المنتجات/وسائل الدفع/الدول» are now tabs on one page. */}
+          <Route path="/incomplete" element={<Navigate to="/orders/incomplete" replace />} />
+          {/* Analytics sections are grouped as tabs on one page. */}
           <Route path="/analytics" element={<Navigate to="/analytics/customers" replace />} />
           <Route path="/analytics/:tab" element={<AnalyticsPage />} />
           {/* Keep old links (and dashboard drill-downs with query params) working. */}
@@ -54,7 +58,8 @@ export default function App() {
           <Route path="/products" element={<LegacyTabRedirect tab="products" />} />
           <Route path="/payments" element={<LegacyTabRedirect tab="payments" />} />
           <Route path="/countries" element={<LegacyTabRedirect tab="countries" />} />
-          <Route path="/data-quality" element={<DataQualityPage />} />
+          <Route path="/suggestions" element={<LegacyTabRedirect tab="suggestions" />} />
+          <Route path="/data-quality" element={<LegacyTabRedirect tab="data-quality" />} />
           {/* «سجل الملفات» is now merged into the upload page — keep old links working. */}
           <Route path="/imports" element={<Navigate to="/upload" replace />} />
           <Route path="/reports" element={<ReportsPage />} />

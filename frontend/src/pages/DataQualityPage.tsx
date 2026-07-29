@@ -12,6 +12,7 @@ import { KpiCard } from '@/components/common/KpiCard';
 import { SeverityBadge } from '@/components/common/StatusBadge';
 import { toast } from '@/components/common/Toast';
 import { formatDate, formatPercent } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth';
 import { useFilterStore } from '@/stores/filters';
 import type { IssueRow } from '@/types';
 
@@ -19,6 +20,7 @@ export default function DataQualityPage() {
   const { t } = useTranslation(['pages', 'domain', 'common']);
   const qc = useQueryClient();
   const applied = useFilterStore((s) => s.applied);
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
   const [page, setPage] = useState(1);
   const [severity, setSeverity] = useState<string>('');
 
@@ -93,11 +95,11 @@ export default function DataQualityPage() {
             { key: 'source_file', header: t('domain:order.sourceFile'), render: (r) => r.source_file ?? '—' },
             {
               key: 'actions', header: '', align: 'end',
-              render: (r) => r.is_resolved ? <span className="badge bg-success/10 text-success">✓</span> : (
+              render: (r) => r.is_resolved ? <span className="badge bg-success/10 text-success">✓</span> : isAdmin ? (
                 <button className="btn-outline px-2 py-1 text-xs" onClick={(e) => { e.stopPropagation(); resolve.mutate(r.id); }}>
                   {t('pages:dataQuality.markResolved')}
                 </button>
-              ),
+              ) : <span className="text-xs text-text-muted">{t('pages:users.viewOnly')}</span>,
             },
           ]}
           rows={issues.data?.items ?? []}

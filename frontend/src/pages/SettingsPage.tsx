@@ -6,12 +6,14 @@ import { useTranslation } from 'react-i18next';
 import { settingsApi } from '@/api/endpoints';
 import { SectionCard } from '@/components/common/Card';
 import { toast } from '@/components/common/Toast';
+import { useAuthStore } from '@/stores/auth';
 
 const STATUSES = ['COMPLETED', 'PENDING', 'PROCESSING', 'FAILED', 'CANCELLED', 'REFUNDED', 'UNKNOWN'];
 
 export default function SettingsPage() {
   const { t } = useTranslation(['pages', 'domain', 'common']);
   const qc = useQueryClient();
+  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
 
   const general = useQuery({ queryKey: ['settings'], queryFn: () => settingsApi.get() });
   const mappings = useQuery({ queryKey: ['status-mappings'], queryFn: () => settingsApi.statusMappings() });
@@ -42,6 +44,11 @@ export default function SettingsPage() {
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-extrabold text-text-main">{t('pages:settings.title')}</h2>
+      {!isAdmin && (
+        <div className="rounded-xl border border-primary/20 bg-primary-light/30 px-4 py-3 text-sm text-text-muted">
+          {t('pages:users.readOnlyNotice')}
+        </div>
+      )}
 
       <SectionCard title={t('pages:settings.title')}>
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -52,7 +59,7 @@ export default function SettingsPage() {
       </SectionCard>
 
       <SectionCard title={t('pages:settings.statusMapping')}>
-        <div className="mb-4 flex flex-wrap items-end gap-2">
+        {isAdmin && <div className="mb-4 flex flex-wrap items-end gap-2">
           <div className="flex flex-col">
             <label className="mb-1 text-[11px] text-text-muted">{t('pages:settings.originalValue')}</label>
             <input className="input w-56 py-1.5" value={original} onChange={(e) => setOriginal(e.target.value)} placeholder="e.g. paid" />
@@ -66,7 +73,7 @@ export default function SettingsPage() {
           <button className="btn-primary" disabled={!original || upsert.isPending} onClick={() => upsert.mutate()}>
             <Plus className="h-4 w-4" /> {t('pages:settings.addMapping')}
           </button>
-        </div>
+        </div>}
 
         <div className="max-h-80 overflow-y-auto rounded-xl border border-card-border">
           <table className="w-full text-right text-sm">
@@ -74,7 +81,7 @@ export default function SettingsPage() {
               <tr>
                 <th className="px-3 py-2 text-primary">{t('pages:settings.originalValue')}</th>
                 <th className="px-3 py-2 text-primary">{t('pages:settings.normalizedStatus')}</th>
-                <th className="px-3 py-2"></th>
+                {isAdmin && <th className="px-3 py-2"></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-card-border">
@@ -82,9 +89,9 @@ export default function SettingsPage() {
                 <tr key={m.id}>
                   <td className="px-3 py-2 text-text-main">{m.original_value}</td>
                   <td className="px-3 py-2 text-text-muted">{t(`domain:status.${m.normalized_status}`, { defaultValue: m.normalized_status })}</td>
-                  <td className="px-3 py-2 text-left">
+                  {isAdmin && <td className="px-3 py-2 text-left">
                     <button className="btn-ghost p-1 text-danger" onClick={() => del.mutate(m.id)}><Trash2 className="h-4 w-4" /></button>
-                  </td>
+                  </td>}
                 </tr>
               ))}
             </tbody>
@@ -108,7 +115,7 @@ export default function SettingsPage() {
       </SectionCard>
 
       <SectionCard title={t('pages:settings.employees')}>
-        <div className="mb-4 flex flex-wrap items-end gap-2">
+        {isAdmin && <div className="mb-4 flex flex-wrap items-end gap-2">
           <div className="flex flex-col">
             <label className="mb-1 text-[11px] text-text-muted">{t('pages:settings.employeeName')}</label>
             <input className="input w-56 py-1.5" value={employeeName} onChange={(e) => setEmployeeName(e.target.value)} placeholder={t('pages:settings.employeeName')} />
@@ -116,7 +123,7 @@ export default function SettingsPage() {
           <button className="btn-primary" disabled={!employeeName || addEmployee.isPending} onClick={() => addEmployee.mutate()}>
             <Plus className="h-4 w-4" /> {t('pages:settings.addEmployee')}
           </button>
-        </div>
+        </div>}
 
         {employees.data && employees.data.length > 0 ? (
           <div className="max-h-80 overflow-y-auto rounded-xl border border-card-border">
@@ -124,16 +131,16 @@ export default function SettingsPage() {
               <thead className="sticky top-0 bg-primary-light/60">
                 <tr>
                   <th className="px-3 py-2 text-primary">{t('pages:settings.employeeName')}</th>
-                  <th className="px-3 py-2"></th>
+                  {isAdmin && <th className="px-3 py-2"></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-card-border">
                 {employees.data.map((e) => (
                   <tr key={e.id}>
                     <td className="px-3 py-2 text-text-main">{e.name}</td>
-                    <td className="px-3 py-2 text-left">
+                    {isAdmin && <td className="px-3 py-2 text-left">
                       <button className="btn-ghost p-1 text-danger" onClick={() => delEmployee.mutate(e.id)}><Trash2 className="h-4 w-4" /></button>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>

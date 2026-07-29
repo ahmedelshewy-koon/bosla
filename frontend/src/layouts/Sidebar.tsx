@@ -1,13 +1,10 @@
 import {
-  AlertCircle,
   FileText,
   LayoutDashboard,
   LayoutGrid,
   Plug,
   Settings,
-  ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Upload,
   Users,
   X,
@@ -20,12 +17,9 @@ import { useAuthStore } from '@/stores/auth';
 
 const NAV = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
-  { to: '/upload', key: 'upload', icon: Upload },
+  { to: '/upload', key: 'upload', icon: Upload, adminOnly: true },
   { to: '/orders', key: 'orders', icon: ShoppingCart },
   { to: '/analytics', key: 'analytics', icon: LayoutGrid },
-  { to: '/incomplete', key: 'incomplete', icon: AlertCircle },
-  { to: '/suggestions', key: 'suggestions', icon: Sparkles },
-  { to: '/data-quality', key: 'dataQuality', icon: ShieldCheck },
   { to: '/reports', key: 'reports', icon: FileText },
   // Admin-only; visibility is a convenience — the route and API enforce it.
   { to: '/users', key: 'users', icon: Users, adminOnly: true },
@@ -83,6 +77,7 @@ export function Sidebar({
             <NavLink
               key={to}
               to={to}
+              end={to === '/settings'}
               onClick={onCloseMobile}
               className={({ isActive }) =>
                 cn(

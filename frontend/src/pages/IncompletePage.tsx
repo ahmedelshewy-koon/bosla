@@ -6,14 +6,12 @@ import { useNavigate } from 'react-router-dom';
 import { ordersApi } from '@/api/endpoints';
 import { SectionCard } from '@/components/common/Card';
 import { DataTable, Pagination } from '@/components/common/DataTable';
-import { ExportButtons } from '@/components/common/ExportButtons';
-import { FilterBar } from '@/components/common/FilterBar';
 import { KpiCard } from '@/components/common/KpiCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useFilterStore } from '@/stores/filters';
 
-export default function IncompletePage() {
+export default function IncompleteOrdersTab() {
   const { t } = useTranslation(['pages', 'domain', 'common']);
   const navigate = useNavigate();
   const applied = useFilterStore((s) => s.applied);
@@ -34,12 +32,6 @@ export default function IncompletePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-extrabold text-text-main">{t('pages:incomplete.title')}</h2>
-        <ExportButtons excelPath="incomplete-orders/excel" baseName="bawsala-incomplete" />
-      </div>
-      <FilterBar />
-
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeCancelled} onChange={(e) => setIncludeCancelled(e.target.checked)} /> {t('pages:incomplete.includeCancelled')}</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeRefunded} onChange={(e) => setIncludeRefunded(e.target.checked)} /> {t('pages:incomplete.includeRefunded')}</label>

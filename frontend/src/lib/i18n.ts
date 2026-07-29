@@ -10,7 +10,7 @@ import enDashboard from '@/locales/en/dashboard.json';
 import enDomain from '@/locales/en/domain.json';
 import enPages from '@/locales/en/pages.json';
 
-export const resources = {
+const resources = {
   ar: { common: arCommon, dashboard: arDashboard, domain: arDomain, pages: arPages },
   en: { common: enCommon, dashboard: enDashboard, domain: enDomain, pages: enPages },
 } as const;
