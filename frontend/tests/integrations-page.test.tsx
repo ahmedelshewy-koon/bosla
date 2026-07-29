@@ -7,6 +7,10 @@ vi.mock('@/api/endpoints', () => ({
   integrationsApi: {
     list: vi.fn(),
     get: vi.fn(),
+    createCustom: vi.fn(),
+    updateCustom: vi.fn(),
+    deleteCustom: vi.fn(),
+    testCustom: vi.fn(),
     ga4Status: vi.fn(),
     startGa4Oauth: vi.fn(),
     ga4Properties: vi.fn(),
@@ -34,16 +38,22 @@ const ga4PropertiesMock = integrationsApi.ga4Properties as ReturnType<typeof vi.
 const selectPropertyMock = integrationsApi.selectGa4Property as ReturnType<typeof vi.fn>;
 const testGa4Mock = integrationsApi.testGa4 as ReturnType<typeof vi.fn>;
 const disconnectGa4Mock = integrationsApi.disconnectGa4 as ReturnType<typeof vi.fn>;
+const createCustomMock = integrationsApi.createCustom as ReturnType<typeof vi.fn>;
+const testCustomMock = integrationsApi.testCustom as ReturnType<typeof vi.fn>;
 
 const ADMIN: User = { id: 1, name: 'Admin', email: 'admin@x.com', role: 'admin', is_active: true };
 const VIEWER: User = { id: 2, name: 'Viewer', email: 'viewer@x.com', role: 'viewer', is_active: true };
 
 const GSC_ROW: IntegrationRow = {
-  provider: 'google_search_console', category: 'analytics', implemented: false, status: 'coming_soon',
+  provider: 'google_search_console', display_name: 'Google Search Console',
+  category: 'analytics', implemented: false, custom: false, status: 'coming_soon',
+  description: null, base_url: null, auth_type: null, auth_header: null, has_secret: false, preset: null,
   enabled: false, account_identifier: null, last_tested_at: null, last_success_at: null, last_error: null, updated_at: null,
 };
 const WHATSAPP_ROW: IntegrationRow = {
-  provider: 'whatsapp', category: 'messaging', implemented: false, status: 'coming_soon',
+  provider: 'whatsapp', display_name: 'WhatsApp Business Cloud API',
+  category: 'messaging', implemented: false, custom: false, status: 'coming_soon',
+  description: null, base_url: null, auth_type: null, auth_header: null, has_secret: false, preset: null,
   enabled: false, account_identifier: null, last_tested_at: null, last_success_at: null, last_error: null, updated_at: null,
 };
 
@@ -106,13 +116,132 @@ describe('IntegrationsPage — rendering & loading/error states', () => {
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
-  it('renders the coming-soon cards for GSC/WhatsApp regardless of GA4 state', async () => {
+  it('renders the popular integration catalog for GSC/WhatsApp', async () => {
     signInAs(VIEWER);
     ga4StatusMock.mockResolvedValue(GA4_NOT_CONNECTED);
     renderPage();
     expect(await screen.findByText('Google Search Console')).toBeInTheDocument();
     expect(screen.getByText('WhatsApp Business Cloud API')).toBeInTheDocument();
-    expect(screen.getAllByText('Coming soon')).toHaveLength(2);
+    expect(screen.getAllByText('Admin access required')).toHaveLength(2);
+  });
+
+  it('lets an admin add a custom REST API connection', async () => {
+    signInAs(ADMIN);
+    ga4StatusMock.mockResolvedValue(GA4_NOT_CONNECTED);
+    testCustomMock.mockResolvedValue({
+      ok: true,
+      status_code: 200,
+      duration_ms: 18,
+      content_type: 'application/json',
+      body_preview: { ok: true },
+      truncated: false,
+      error: null,
+    });
+    createCustomMock.mockResolvedValue({
+      ...GSC_ROW,
+      provider: 'custom_inventory',
+      display_name: 'Inventory API',
+      custom: true,
+      implemented: true,
+      status: 'connected',
+      base_url: 'https://inventory.example.com/v1',
+      category: 'developer',
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add API connection' }));
+    fireEvent.change(screen.getByLabelText('Integration name'), {
+      target: { value: 'Inventory API' },
+    });
+    fireEvent.change(screen.getByLabelText('Base API URL'), {
+      target: { value: 'https://inventory.example.com/v1' },
+    });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Test API' }));
+    await screen.findByText('API connection verified.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(createCustomMock).toHaveBeenCalledWith(expect.objectContaining({
+        display_name: 'Inventory API',
+        base_url: 'https://inventory.example.com/v1',
+        auth_type: 'none',
+      })),
+    );
+  });
+
+  it('builds and tests a request like Postman before saving', async () => {
+    signInAs(ADMIN);
+    ga4StatusMock.mockResolvedValue(GA4_NOT_CONNECTED);
+    testCustomMock.mockResolvedValue({
+      ok: true,
+      status_code: 201,
+      duration_ms: 24,
+      content_type: 'application/json',
+      body_preview: { id: 42 },
+      truncated: false,
+      error: null,
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add API connection' }));
+    fireEvent.change(screen.getByLabelText('Integration name'), {
+      target: { value: 'Orders API' },
+    });
+    fireEvent.change(screen.getByLabelText('Base API URL'), {
+      target: { value: 'https://api.example.com/v1' },
+    });
+    fireEvent.change(screen.getByLabelText('Endpoint path'), {
+      target: { value: '/orders' },
+    });
+    fireEvent.change(screen.getByLabelText('Request method'), {
+      target: { value: 'POST' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test API' }));
+
+    await waitFor(() => expect(testCustomMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        endpoint_path: '/orders',
+        base_url: 'https://api.example.com/v1',
+      }),
+    ));
+    expect(await screen.findByText('201')).toBeInTheDocument();
+    expect(screen.getByText(/"id": 42/)).toBeInTheDocument();
+  });
+
+  it('requires a successful retest after the request changes', async () => {
+    signInAs(ADMIN);
+    ga4StatusMock.mockResolvedValue(GA4_NOT_CONNECTED);
+    testCustomMock.mockResolvedValue({
+      ok: true,
+      status_code: 200,
+      duration_ms: 12,
+      content_type: 'application/json',
+      body_preview: { ok: true },
+      truncated: false,
+      error: null,
+    });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add API connection' }));
+    fireEvent.change(screen.getByLabelText('Integration name'), {
+      target: { value: 'Orders API' },
+    });
+    fireEvent.change(screen.getByLabelText('Base API URL'), {
+      target: { value: 'https://api.example.com/v1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test API' }));
+
+    await screen.findByText('API connection verified.');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Endpoint path'), {
+      target: { value: '/orders' },
+    });
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByText('Test the API before saving.')).toBeInTheDocument();
   });
 });
 
@@ -239,7 +368,7 @@ describe('IntegrationsPage — Arabic / RTL', () => {
     await screen.findByText('Google Analytics 4');
     expect(screen.getByText('التكاملات')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ربط حساب Google' })).toBeInTheDocument();
-    expect(screen.getAllByText('قريبًا')).toHaveLength(2);
+    expect(screen.getAllByText('إعداد الربط')).toHaveLength(2);
     expect(document.documentElement.dir).toBe('rtl');
   });
 });

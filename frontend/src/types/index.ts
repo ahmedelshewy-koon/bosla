@@ -11,11 +11,6 @@ export type OrderStatus =
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
-export interface ApiSuccess<T> {
-  success: true;
-  data: T;
-}
-
 export interface ApiError {
   success: false;
   error: { code: string; message_ar: string; message_en: string; details: Record<string, unknown> };
@@ -178,14 +173,14 @@ export interface CustomerRow {
 export type SuggestionReasonType = 'declining_sales' | 'high_margin_low_volume' | 'top_seller_momentum';
 export type SuggestionStatus = 'pending' | 'applied' | 'dismissed';
 
-export interface SuggestionReason {
+interface SuggestionReason {
   type: SuggestionReasonType;
   message_ar: string;
   message_en: string;
   metric: number;
 }
 
-export interface SuggestedOffer {
+interface SuggestedOffer {
   current_price: number;
   suggested_price: number;
   discount_pct: number;
@@ -276,8 +271,8 @@ export interface EmployeeRow {
   name: string;
 }
 
-export type IntegrationProvider = 'ga4' | 'google_search_console' | 'whatsapp';
-export type IntegrationStatus =
+type IntegrationProvider = string;
+type IntegrationStatus =
   | 'connected'
   | 'not_connected'
   | 'needs_setup'
@@ -286,15 +281,60 @@ export type IntegrationStatus =
 
 export interface IntegrationRow {
   provider: IntegrationProvider;
+  display_name: string;
   category: string;
   implemented: boolean;
+  custom: boolean;
   status: IntegrationStatus;
   enabled: boolean;
+  description: string | null;
+  base_url: string | null;
+  auth_type: 'none' | 'bearer' | 'api_key' | null;
+  auth_header: string | null;
+  method?: HttpMethod;
+  endpoint_path?: string;
+  query_params?: Record<string, string>;
+  headers?: Record<string, string>;
+  body?: unknown | null;
+  has_secret: boolean;
+  preset: string | null;
   account_identifier: string | null;
   last_tested_at: string | null;
   last_success_at: string | null;
   last_error: string | null;
   updated_at: string | null;
+}
+
+export interface CustomIntegrationPayload {
+  display_name: string;
+  description?: string;
+  base_url: string;
+  category: string;
+  auth_type: 'none' | 'bearer' | 'api_key';
+  auth_header?: string;
+  secret?: string;
+  preset?: string;
+  method: HttpMethod;
+  endpoint_path: string;
+  query_params: Record<string, string>;
+  headers: Record<string, string>;
+  body: unknown | null;
+}
+
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface CustomIntegrationTestPayload extends CustomIntegrationPayload {
+  provider?: string;
+}
+
+export interface CustomIntegrationTestResult {
+  ok: boolean;
+  status_code: number | null;
+  duration_ms: number;
+  content_type: string | null;
+  body_preview: unknown | null;
+  truncated: boolean;
+  error: string | null;
 }
 
 // ---- GA4 OAuth reporting integration ----
@@ -380,7 +420,7 @@ export interface SitePurchasesRevenue {
   average_revenue: MetricComparison;
 }
 
-export interface ReconciledOrder {
+interface ReconciledOrder {
   order_number: string;
   bosla_total: number | null;
   ga4_revenue: number | null;

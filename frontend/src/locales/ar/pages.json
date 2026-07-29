@@ -14,6 +14,7 @@
   },
   "users": {
     "title": "إدارة المستخدمين",
+    "subtitle": "إدارة الحسابات وتحديد صلاحية كل مستخدم.",
     "listTitle": "المستخدمون",
     "addUser": "إضافة مستخدم",
     "editUser": "تعديل المستخدم",
@@ -41,7 +42,14 @@
     "updatedSuccess": "تم تحديث المستخدم.",
     "resetSuccess": "تمت إعادة تعيين كلمة المرور وإنهاء جلسات المستخدم.",
     "revokedSuccess": "تم إنهاء الجلسات.",
-    "roles": { "admin": "مدير", "analyst": "محلل", "viewer": "مشاهد" }
+    "totalUsers": "إجمالي المستخدمين",
+    "activeUsers": "المستخدمون النشطون",
+    "adminUsers": "المديرون",
+    "adminRoleHint": "يستطيع إدارة المستخدمين والبيانات والإعدادات.",
+    "viewerRoleHint": "يستطيع مشاهدة البيانات والتقارير فقط دون تعديل.",
+    "readOnlyNotice": "أنت تستخدم وضع المشاهدة فقط. يمكنك الاطلاع على البيانات دون إضافة أو تعديل أو حذف.",
+    "viewOnly": "عرض فقط",
+    "roles": { "admin": "مدير", "analyst": "مشاهد", "viewer": "مشاهد" }
   },
   "upload": {
     "title": "رفع ملف المبيعات",
@@ -276,14 +284,78 @@
   },
   "integrations": {
     "title": "التكاملات",
-    "subtitle": "اربط أدوات خارجية ببوصلة. في هذه المرحلة تم تفعيل Google Analytics 4 بالكامل فقط — باقي التكاملات قريبًا.",
-    "categories": { "analytics": "تحليلات", "messaging": "مراسلة" },
+    "subtitle": "اربط بوصلة بأدواتك المفضلة أو أضف أي REST API مخصص من مكان واحد.",
+    "heroBadge": "مركز الربط والأتمتة",
+    "addCustom": "إضافة ربط API",
+    "connectedTitle": "اتصالاتك",
+    "connectedSubtitle": "التكاملات التي أعددتها ويمكنك إدارتها من هنا.",
+    "catalogTitle": "تكاملات شائعة",
+    "catalogSubtitle": "ابدأ بقالب جاهز ثم أدخل بيانات حسابك.",
+    "searchPlaceholder": "ابحث عن تكامل...",
+    "allCategories": "الكل",
+    "noResults": "لا توجد تكاملات مطابقة للبحث.",
+    "stats": { "connected": "اتصال مُعد", "available": "تكامل متاح", "custom": "API مخصص" },
+    "categories": {
+      "analytics": "تحليلات",
+      "ecommerce": "متاجر إلكترونية",
+      "marketing": "تسويق",
+      "messaging": "مراسلة",
+      "payments": "مدفوعات",
+      "productivity": "إنتاجية",
+      "developer": "أدوات المطورين"
+    },
+    "auth": { "none": "بدون مصادقة", "bearer": "Bearer Token", "api_key": "API Key" },
     "comingSoonHint": "هذا التكامل غير متاح بعد. لا يوجد حساب متصل ولا تتم مشاركة أي بيانات.",
     "viewOnlyHint": "المدراء فقط يمكنهم إعداد التكاملات أو اختبارها أو فصلها.",
     "lastTested": "آخر اختبار",
     "lastUpdated": "آخر تحديث",
     "lastError": "آخر خطأ",
-    "actions": { "test": "اختبار الإعداد", "disconnect": "فصل التكامل" },
+    "actions": {
+      "test": "اختبار الإعداد",
+      "disconnect": "فصل التكامل",
+      "configure": "إعداد الربط",
+      "adminOnly": "يتطلب صلاحية مدير"
+    },
+    "custom": {
+      "addTitle": "إضافة ربط API",
+      "editTitle": "تعديل ربط API",
+      "name": "اسم التكامل",
+      "description": "وصف مختصر",
+      "baseUrl": "رابط الـ API الأساسي",
+      "method": "طريقة الطلب",
+      "endpointPath": "مسار الطلب",
+      "category": "التصنيف",
+      "authType": "طريقة المصادقة",
+      "headerName": "اسم Header",
+      "secret": "مفتاح API أو رمز الوصول",
+      "replaceSecret": "مفتاح جديد (اختياري)",
+      "securityHint": "يتم تشفير المفتاح داخل الخادم ولا يظهر مرة أخرى في الواجهة.",
+      "tabs": { "params": "Params", "auth": "Authorization", "headers": "Headers", "body": "Body" },
+      "key": "المفتاح",
+      "value": "القيمة",
+      "addParam": "إضافة Parameter",
+      "addHeader": "إضافة Header",
+      "bodyHint": "اكتب محتوى الطلب بصيغة JSON صحيحة.",
+      "send": "إرسال",
+      "testApi": "اختبار API",
+      "sending": "جارٍ الإرسال",
+      "response": "الاستجابة",
+      "responsePlaceholder": "اضغط «إرسال» لاختبار الطلب ومشاهدة الاستجابة هنا.",
+      "waitingResponse": "في انتظار استجابة الخادم...",
+      "emptyResponse": "الاستجابة بدون محتوى.",
+      "failed": "فشل",
+      "truncated": "تم اختصار الاستجابة الكبيرة لحماية النظام.",
+      "invalidJson": "محتوى Body ليس JSON صحيحًا.",
+      "requiredFields": "أدخل اسم التكامل ورابط الـ API أولًا.",
+      "testRequired": "اختبر اتصال الـ API بنجاح قبل حفظ الربط.",
+      "testBeforeSave": "اختبر اتصال الـ API قبل الحفظ.",
+      "connectionVerified": "تم التحقق من اتصال الـ API.",
+      "configured": "مُعد",
+      "created": "تمت إضافة ربط الـ API.",
+      "updated": "تم تحديث ربط الـ API.",
+      "deleted": "تم حذف ربط الـ API.",
+      "deleteConfirm": "هل تريد حذف تكامل «{{name}}»؟"
+    },
     "providers": {
       "ga4": {
         "name": "Google Analytics 4",
@@ -296,6 +368,46 @@
       "whatsapp": {
         "name": "WhatsApp Business Cloud API",
         "description": "إرسال رسائل الطلبات والدعم للعملاء عبر واتساب."
+      },
+      "shopify": {
+        "name": "Shopify",
+        "description": "مزامنة الطلبات والعملاء والمنتجات من متجر Shopify."
+      },
+      "woocommerce": {
+        "name": "WooCommerce",
+        "description": "ربط متجر WordPress واستيراد بيانات المبيعات والمنتجات."
+      },
+      "salla": {
+        "name": "سلة",
+        "description": "ربط بيانات متجر سلة والطلبات والعملاء عبر API."
+      },
+      "zid": {
+        "name": "زد",
+        "description": "مزامنة الطلبات والمنتجات والعملاء من متجر زد."
+      },
+      "stripe": {
+        "name": "Stripe",
+        "description": "جلب المدفوعات والمعاملات وحالات الاسترداد."
+      },
+      "slack": {
+        "name": "Slack",
+        "description": "إرسال التنبيهات والتقارير إلى قنوات فريقك."
+      },
+      "google_sheets": {
+        "name": "Google Sheets",
+        "description": "قراءة البيانات من الجداول أو إرسال التقارير إليها."
+      },
+      "meta_ads": {
+        "name": "Meta Ads",
+        "description": "ربط أداء حملات Facebook وInstagram الإعلانية."
+      },
+      "tiktok_ads": {
+        "name": "TikTok Ads",
+        "description": "متابعة أداء حملات TikTok والتحويلات الإعلانية."
+      },
+      "webhook": {
+        "name": "Webhook / REST API",
+        "description": "اربط أي نظام خارجي باستخدام رابط API مخصص."
       }
     },
     "ga4": {

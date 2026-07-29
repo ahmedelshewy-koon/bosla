@@ -1,6 +1,9 @@
 import { del, get, getBlob, patch, post, postBlob, put } from '@/api/client';
 import type {
   CountryRow,
+  CustomIntegrationPayload,
+  CustomIntegrationTestPayload,
+  CustomIntegrationTestResult,
   CustomerRow,
   DashboardKpis,
   EmployeeRow,
@@ -111,7 +114,7 @@ export interface LifecycleOpts {
   cohort_scope?: 'global' | 'filtered';
 }
 
-export interface LifecycleSegmentStat {
+interface LifecycleSegmentStat {
   count: number;
   revenue?: number;
   percentage: number | null;
@@ -316,9 +319,14 @@ export interface UserSessionRow {
   active: boolean;
 }
 
+export type UsersListResponse = Paginated<AdminUserRow> & {
+  active_total: number;
+  admin_total: number;
+};
+
 export const usersApi = {
   list: (opts: { page?: number; page_size?: number; q?: string; role?: string; is_active?: boolean }) =>
-    get<Paginated<AdminUserRow>>('/users', clean(opts)),
+    get<UsersListResponse>('/users', clean(opts)),
   create: (body: { name: string; email: string; role: string; password: string; is_active?: boolean }) =>
     post<AdminUserRow>('/users', body),
   update: (id: number, body: { name?: string; email?: string; role?: string; is_active?: boolean }) =>
@@ -333,6 +341,14 @@ export const usersApi = {
 export const integrationsApi = {
   list: () => get<IntegrationRow[]>('/integrations'),
   get: (provider: string) => get<IntegrationRow>(`/integrations/${provider}`),
+  createCustom: (body: CustomIntegrationPayload) =>
+    post<IntegrationRow>('/integrations/custom', body),
+  updateCustom: (provider: string, body: Partial<CustomIntegrationPayload>) =>
+    patch<IntegrationRow>(`/integrations/custom/${provider}`, body),
+  deleteCustom: (provider: string) =>
+    del<{ deleted: boolean }>(`/integrations/custom/${provider}`),
+  testCustom: (body: CustomIntegrationTestPayload) =>
+    post<CustomIntegrationTestResult>('/integrations/custom/test', body),
   ga4Status: () => get<Ga4Status>('/integrations/ga4/status'),
   startGa4Oauth: () => post<{ authorize_url: string }>('/integrations/ga4/oauth/start'),
   ga4Properties: () => get<Ga4Property[]>('/integrations/ga4/properties'),
