@@ -383,9 +383,11 @@ export interface Ga4Status {
   provider: 'ga4';
   status: IntegrationStatus;
   enabled: boolean;
+  google_subject_id: string | null;
   google_account_email: string | null;
   ga4_account_id: string | null;
   ga4_property_id: string | null;
+  ga4_property_name: string | null;
   site_domain: string | null;
   last_tested_at: string | null;
   last_success_at: string | null;

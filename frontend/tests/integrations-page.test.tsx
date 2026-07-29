@@ -58,8 +58,9 @@ const WHATSAPP_ROW: IntegrationRow = {
 };
 
 const GA4_NOT_CONNECTED: Ga4Status = {
-  provider: 'ga4', status: 'not_connected', enabled: false, google_account_email: null,
-  ga4_account_id: null, ga4_property_id: null, site_domain: null,
+  provider: 'ga4', status: 'not_connected', enabled: false, google_subject_id: null,
+  google_account_email: null, ga4_account_id: null, ga4_property_id: null,
+  ga4_property_name: null, site_domain: null,
   last_tested_at: null, last_success_at: null, last_sync_at: null, last_error: null, updated_at: null,
 };
 const GA4_NEEDS_PROPERTY: Ga4Status = {

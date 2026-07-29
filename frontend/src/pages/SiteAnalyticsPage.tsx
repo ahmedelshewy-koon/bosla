@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { integrationsApi, siteAnalyticsApi } from '@/api/endpoints';
-import { DonutChart, HBarChart } from '@/components/charts/Charts';
+import { DonutChart, HBarChart, TrendChart } from '@/components/charts/Charts';
 import { SectionCard } from '@/components/common/Card';
 import { DataTable } from '@/components/common/DataTable';
 import { EmptyState, ErrorState, KpiSkeleton, TableSkeleton } from '@/components/common/States';
@@ -79,6 +79,21 @@ export default function SiteAnalyticsPage() {
   const pages = useQuery({
     queryKey: ['site-pages', filters],
     queryFn: () => siteAnalyticsApi.pages(filters),
+    enabled: connected,
+  });
+  const dailyTrend = useQuery({
+    queryKey: ['site-daily-trend', filters],
+    queryFn: () => siteAnalyticsApi.dailyTrend(filters),
+    enabled: connected,
+  });
+  const landingPages = useQuery({
+    queryKey: ['site-landing-pages', filters],
+    queryFn: () => siteAnalyticsApi.landingPages(filters),
+    enabled: connected,
+  });
+  const transactions = useQuery({
+    queryKey: ['site-transactions', filters],
+    queryFn: () => siteAnalyticsApi.transactions(filters),
     enabled: connected,
   });
   const products = useQuery({
@@ -160,6 +175,27 @@ export default function SiteAnalyticsPage() {
         </div>
       )}
 
+      <SectionCard title={t('pages:siteAnalytics.sections.dailyTrend')}>
+        {dailyTrend.isLoading ? (
+          <TableSkeleton />
+        ) : (
+          <TrendChart
+            data={(dailyTrend.data ?? []).map((row) => ({
+              date: row.dimensions.date,
+              sessions: row.metrics.sessions ?? 0,
+              users: row.metrics.activeUsers ?? 0,
+              views: row.metrics.screenPageViews ?? 0,
+            }))}
+            xKey="date"
+            series={[
+              { key: 'sessions', name: t('pages:siteAnalytics.kpi.sessions') },
+              { key: 'users', name: t('pages:siteAnalytics.kpi.users') },
+              { key: 'views', name: t('pages:siteAnalytics.kpi.views') },
+            ]}
+          />
+        )}
+      </SectionCard>
+
       {/* ===== Acquisition & campaigns ===== */}
       <div className="grid gap-4 lg:grid-cols-2">
         <DimensionSection
@@ -228,6 +264,18 @@ export default function SiteAnalyticsPage() {
             loading={pages.isLoading}
           />
         </SectionCard>
+        <SectionCard title={t('pages:siteAnalytics.sections.landingPages')} className="lg:col-span-2">
+          <DataTable<NamedRow>
+            columns={[
+              { key: 'name', header: t('pages:siteAnalytics.dims.landingPage'), render: (r) => r.name },
+              { key: 'sessions', header: t('pages:siteAnalytics.kpi.sessions'), align: 'end', render: (r) => formatNumber(r.metrics.sessions) },
+              { key: 'users', header: t('pages:siteAnalytics.kpi.users'), align: 'end', render: (r) => formatNumber(r.metrics.activeUsers) },
+              { key: 'transactions', header: t('pages:siteAnalytics.kpi.transactions'), align: 'end', render: (r) => formatNumber(r.metrics.transactions) },
+            ]}
+            rows={toNamedRows(landingPages.data)}
+            loading={landingPages.isLoading}
+          />
+        </SectionCard>
       </div>
 
       {/* ===== Products, funnel, purchases ===== */}
@@ -274,6 +322,18 @@ export default function SiteAnalyticsPage() {
           />
         </div>
       )}
+
+      <SectionCard title={t('pages:siteAnalytics.sections.transactions')}>
+        <DataTable<NamedRow>
+          columns={[
+            { key: 'name', header: t('domain:fields.order_number'), render: (r) => r.name },
+            { key: 'transactions', header: t('pages:siteAnalytics.kpi.transactions'), align: 'end', render: (r) => formatNumber(r.metrics.transactions) },
+            { key: 'revenue', header: t('pages:siteAnalytics.kpi.revenue'), align: 'end', render: (r) => formatCurrency(r.metrics.purchaseRevenue) },
+          ]}
+          rows={toNamedRows(transactions.data)}
+          loading={transactions.isLoading}
+        />
+      </SectionCard>
 
       {/* ===== Reconciliation: GA4 transactionId vs. Bosla order_number ===== */}
       <SectionCard title={t('pages:siteAnalytics.sections.reconciliation')}>

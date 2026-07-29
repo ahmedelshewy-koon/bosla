@@ -23,6 +23,7 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selected, setSelected] = useState<{ account_id: string; property_id: string } | null>(null);
+  const [changingProperty, setChangingProperty] = useState(false);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['ga4-status'] });
 
@@ -59,7 +60,7 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
   const propertiesQuery = useQuery({
     queryKey: ['ga4-properties'],
     queryFn: () => integrationsApi.ga4Properties(),
-    enabled: isAdmin && status.status === 'needs_property_selection',
+    enabled: isAdmin && (status.status === 'needs_property_selection' || changingProperty),
   });
 
   const selectProperty = useMutation({
@@ -69,6 +70,7 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
     },
     onSuccess: () => {
       toast.success(t('pages:integrations.ga4.propertySelectedSuccess'));
+      setChangingProperty(false);
       void invalidate();
     },
     onError: (err) => toast.error(extractError(err)),
@@ -102,6 +104,7 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
     ? [
         { label: t('pages:integrations.ga4.googleAccount'), value: status.google_account_email ?? t('common:states.notAvailable') },
         { label: t('pages:integrations.ga4.siteDomain'), value: status.site_domain ?? t('common:states.notAvailable') },
+        { label: t('pages:integrations.ga4.propertyName'), value: status.ga4_property_name ?? t('common:states.notAvailable') },
         { label: t('pages:integrations.ga4.propertyId'), value: status.ga4_property_id ?? t('common:states.notAvailable') },
         {
           label: t('pages:integrations.lastTested'),
@@ -140,6 +143,12 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
             )}
             {connected && (
               <>
+                <button className="btn-outline text-xs" disabled={connect.isPending} onClick={() => connect.mutate()}>
+                  {t('pages:integrations.ga4.reconnect')}
+                </button>
+                <button className="btn-outline text-xs" onClick={() => setChangingProperty(true)}>
+                  {t('pages:integrations.ga4.changeProperty')}
+                </button>
                 <button className="btn-outline text-xs" disabled={test.isPending} onClick={() => test.mutate()}>
                   {test.isPending ? t('common:states.loading') : t('pages:integrations.actions.test')}
                 </button>
@@ -154,7 +163,7 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
         )
       }
     >
-      {needsProperty && isAdmin && (
+      {(needsProperty || changingProperty) && isAdmin && (
         <div className="space-y-3">
           <p className="rounded-lg bg-primary-light/40 px-3 py-2 text-[11px] text-text-muted">
             {t('pages:integrations.ga4.selectPropertyHint')}

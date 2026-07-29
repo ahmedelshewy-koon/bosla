@@ -316,8 +316,10 @@
       "noProperties": "No GA4 properties were found on this Google account.",
       "suggested": "Suggested",
       "confirmProperty": "Use this property",
+      "changeProperty": "Change property",
       "googleAccount": "Google account",
       "siteDomain": "Site domain",
+      "propertyName": "Property name",
       "propertyId": "Property ID",
       "lastSync": "Last sync",
       "testMessages": {
@@ -340,11 +342,12 @@
     },
     "sections": {
       "acquisition": "Acquisition (Source / Medium)", "campaigns": "Campaigns", "countries": "Countries",
-      "devices": "Devices", "topPages": "Top Pages", "topProducts": "Top Products",
+      "devices": "Devices", "topPages": "Top Pages", "landingPages": "Landing Pages",
+      "dailyTrend": "Daily Trend", "transactions": "Transactions", "topProducts": "Top Products",
       "funnel": "Ecommerce Funnel", "reconciliation": "Order Reconciliation (GA4 vs. Bawsala)"
     },
     "dims": {
-      "sourceMedium": "Source / Medium", "campaign": "Campaign", "page": "Page",
+      "sourceMedium": "Source / Medium", "campaign": "Campaign", "page": "Page", "landingPage": "Landing Page",
       "itemsViewed": "Items Viewed", "itemsPurchased": "Items Purchased"
     },
     "funnel": {

@@ -438,8 +438,10 @@
       "noProperties": "لم يتم العثور على أي خاصية GA4 في حساب Google هذا.",
       "suggested": "مقترح",
       "confirmProperty": "استخدام هذه الخاصية",
+      "changeProperty": "تغيير الخاصية",
       "googleAccount": "حساب Google",
       "siteDomain": "نطاق الموقع",
+      "propertyName": "اسم الخاصية",
       "propertyId": "معرّف الخاصية",
       "lastSync": "آخر مزامنة",
       "testMessages": {
@@ -462,11 +464,12 @@
     },
     "sections": {
       "acquisition": "الاكتساب (المصدر / الوسيط)", "campaigns": "الحملات", "countries": "الدول",
-      "devices": "الأجهزة", "topPages": "أهم الصفحات", "topProducts": "أهم المنتجات",
+      "devices": "الأجهزة", "topPages": "أهم الصفحات", "landingPages": "الصفحات المقصودة",
+      "dailyTrend": "الاتجاه اليومي", "transactions": "المعاملات", "topProducts": "أهم المنتجات",
       "funnel": "قمع التجارة الإلكترونية", "reconciliation": "مطابقة الطلبات (GA4 مقابل بوصلة)"
     },
     "dims": {
-      "sourceMedium": "المصدر / الوسيط", "campaign": "الحملة", "page": "الصفحة",
+      "sourceMedium": "المصدر / الوسيط", "campaign": "الحملة", "page": "الصفحة", "landingPage": "الصفحة المقصودة",
       "itemsViewed": "عناصر تمت مشاهدتها", "itemsPurchased": "عناصر تم شراؤها"
     },
     "funnel": {
