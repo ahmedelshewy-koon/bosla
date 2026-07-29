@@ -38,9 +38,11 @@ class Integration(Base, TimestampMixin, StoreScopedMixin):
 
     # --- GA4 OAuth reporting integration (encrypted credential + selected property) ---
     encrypted_refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    google_subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_account_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     ga4_account_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ga4_property_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ga4_property_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     site_domain: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     encrypted_secret: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
@@ -18,10 +18,19 @@ class OAuthState(Base, StoreScopedMixin):
     """
 
     __tablename__ = "oauth_states"
+    __table_args__ = (
+        Index(
+            "ix_oauth_states_store_provider_expiry",
+            "store_id",
+            "provider",
+            "expires_at",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
     state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    redirect_uri_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -306,6 +306,7 @@ def test_ga4_status_default_state(client):
     # Never exposes a token/secret field.
     assert set(data.keys()) == {
         "provider", "status", "enabled", "google_account_email", "ga4_account_id",
-        "ga4_property_id", "site_domain", "last_tested_at", "last_success_at",
+        "google_subject_id", "ga4_property_id", "ga4_property_name", "site_domain",
+        "last_tested_at", "last_success_at",
         "last_sync_at", "last_error", "updated_at",
     }

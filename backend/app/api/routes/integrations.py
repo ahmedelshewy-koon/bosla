@@ -149,14 +149,18 @@ def ga4_properties(db: Session = Depends(get_db), admin: User = Depends(require_
 def ga4_select_property(
     body: GA4SelectPropertyRequest, db: Session = Depends(get_db), admin: User = Depends(require_store_writer)
 ):
-    return ok(ga4_service.select_property(db, body.account_id, body.property_id).model_dump(mode="json"))
+    return ok(
+        ga4_service.select_property(
+            db, body.account_id, body.property_id, admin.id
+        ).model_dump(mode="json")
+    )
 
 
 @router.post("/ga4/test", dependencies=[_admin_rate_limit])
 def ga4_test(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
-    return ok(ga4_service.test_connection(db).model_dump(mode="json"))
+    return ok(ga4_service.test_connection(db, admin.id).model_dump(mode="json"))
 
 
 @router.post("/ga4/disconnect", dependencies=[_admin_rate_limit])
 def ga4_disconnect(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
-    return ok(ga4_service.disconnect(db).model_dump(mode="json"))
+    return ok(ga4_service.disconnect(db, admin.id).model_dump(mode="json"))

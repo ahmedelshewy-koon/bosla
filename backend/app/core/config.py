@@ -102,15 +102,15 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     GOOGLE_OAUTH_CLIENT_SECRET: str = ""
     GOOGLE_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/integrations/ga4/oauth/callback"
-    # Encryption key for the stored GA4 refresh token. Falls back to SECRET_KEY
-    # when unset — same posture as refresh-session hashing (see auth_service.py):
-    # rotating SECRET_KEY then also invalidates the stored Google connection,
-    # requiring reconnect. Set a dedicated key to decouple the two.
+    # A separate key is mandatory before OAuth can start. It must not reuse
+    # SECRET_KEY, so signing and credential encryption rotate independently.
     GA4_TOKEN_ENCRYPTION_KEY: str | None = None
     # Used only to *suggest* the right property during selection — never to
     # bypass explicit admin confirmation.
     ISH7AN_GA4_DOMAIN: str = "ish7an.kounworld.com"
     RATE_LIMIT_SITE_ANALYTICS_PER_MINUTE: int = 30
+    GA4_REPORT_CACHE_TTL_SECONDS: int = 300
+    GA4_REALTIME_CACHE_TTL_SECONDS: int = 15
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

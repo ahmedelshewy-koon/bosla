@@ -107,7 +107,25 @@ def test_store_isolation_upgrade_from_0016(engine):
         ).scalar_one() == store_id
         assert conn.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalar_one() == "0017_store_data_isolation"
+        ).scalar_one() == "0018_store_scoped_ga4_oauth"
+
+
+def test_ga4_oauth_upgrade_from_0017(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0017_store_data_isolation")
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        integration_columns = {
+            column["name"] for column in inspect(conn).get_columns("integrations")
+        }
+        state_columns = {
+            column["name"] for column in inspect(conn).get_columns("oauth_states")
+        }
+        assert {"google_subject_id", "ga4_property_name"} <= integration_columns
+        assert "redirect_uri_hash" in state_columns
+        assert conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one() == "0018_store_scoped_ga4_oauth"
 
 
 def test_upgrade_from_0001_preserves_data(engine):

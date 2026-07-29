@@ -16,6 +16,7 @@ from app.database.session import Base, get_db
 from app.main import app
 from app.models.customer import Customer
 from app.models.imports import Import
+from app.models.integration import Integration
 from app.models.order import Order
 from app.models.tenant import Organization, OrganizationMembership, Store
 from app.models.user import User
@@ -103,6 +104,28 @@ def isolated_client(tmp_path, monkeypatch):
         order_b = _order(store_b.id, import_b.id, "B-ONLY", 200)
         order_b_shared = _order(store_b.id, import_b.id, "SHARED", 75)
         db.add_all([order_a, order_a_shared, order_b, order_b_shared])
+        db.add_all(
+            [
+                Integration(
+                    store_id=store_a.id,
+                    provider="ga4",
+                    display_name="GA4 A",
+                    status="connected",
+                    enabled=True,
+                    ga4_property_id="111111",
+                    ga4_property_name="Store A Property",
+                ),
+                Integration(
+                    store_id=store_b.id,
+                    provider="ga4",
+                    display_name="GA4 B",
+                    status="connected",
+                    enabled=True,
+                    ga4_property_id="222222",
+                    ga4_property_name="Store B Property",
+                ),
+            ]
+        )
         db.add_all(
             [
                 _customer(store_a.id, import_a.id, "SHARED-CUSTOMER"),
@@ -285,3 +308,28 @@ def test_viewer_cannot_upload_or_modify_store_data(isolated_client):
         headers=_headers(ids, "store_a", user="viewer"),
     )
     assert response.status_code == 403
+
+
+def test_ga4_status_is_store_scoped_and_cross_org_swap_is_denied(isolated_client):
+    client = isolated_client
+    ids = client.ids
+    status_a = client.get(
+        "/api/integrations/ga4/status",
+        headers=_headers(ids, "store_a"),
+    )
+    status_b = client.get(
+        "/api/integrations/ga4/status",
+        headers=_headers(ids, "store_b"),
+    )
+    assert status_a.status_code == 200
+    assert status_b.status_code == 200
+    assert status_a.json()["data"]["ga4_property_id"] == "111111"
+    assert status_b.json()["data"]["ga4_property_id"] == "222222"
+
+    swapped = _headers(ids, "store_a")
+    swapped["X-Organization-ID"] = str(ids["org_b"])
+    denied = client.get(
+        "/api/integrations/ga4/status",
+        headers=swapped,
+    )
+    assert denied.status_code == 404

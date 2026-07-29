@@ -85,6 +85,39 @@ def pages(
     return ok([r.model_dump(mode="json") for r in site_analytics_service.top_pages(db, f)])
 
 
+@router.get("/daily-trend", dependencies=[_read_rate_limit])
+def daily_trend(
+    f: SiteAnalyticsFilter = Depends(site_analytics_filter_params),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return ok(
+        [r.model_dump(mode="json") for r in site_analytics_service.daily_trend(db, f)]
+    )
+
+
+@router.get("/landing-pages", dependencies=[_read_rate_limit])
+def landing_pages(
+    f: SiteAnalyticsFilter = Depends(site_analytics_filter_params),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return ok(
+        [r.model_dump(mode="json") for r in site_analytics_service.landing_pages(db, f)]
+    )
+
+
+@router.get("/transactions", dependencies=[_read_rate_limit])
+def transactions(
+    f: SiteAnalyticsFilter = Depends(site_analytics_filter_params),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return ok(
+        [r.model_dump(mode="json") for r in site_analytics_service.transactions(db, f)]
+    )
+
+
 @router.get("/products", dependencies=[_read_rate_limit])
 def products(
     f: SiteAnalyticsFilter = Depends(site_analytics_filter_params),

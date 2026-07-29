@@ -21,6 +21,7 @@ from app.core import encryption
 from app.core.config import settings
 from app.core.exceptions import ValidationAppError
 from app.core.security import hash_password
+from app.core.store_scope import store_scope
 from app.database.session import Base, get_db
 from app.main import app
 from app.models.imports import Import
@@ -48,9 +49,11 @@ def db():
     finally:
         session.close()
     ga4_service._token_cache.clear()
+    svc.clear_report_cache()
 
 
 def _connected_row(db) -> Integration:
+    svc.clear_report_cache()
     row = Integration(
         provider="ga4", display_name="Google Analytics 4",
         encrypted_refresh_token=encryption.encrypt(FAKE_TOKEN),
@@ -229,6 +232,45 @@ def test_realtime_zero_when_no_rows(db, monkeypatch):
     assert svc.realtime(db).active_users == 0
 
 
+def test_report_cache_is_scoped_by_store_property_and_date(db, monkeypatch):
+    row_a = _connected_row(db)
+    row_b = Integration(
+        store_id=2,
+        provider="ga4",
+        display_name="Google Analytics 4",
+        encrypted_refresh_token=encryption.encrypt(FAKE_TOKEN),
+        ga4_property_id="222222222",
+        status="connected",
+        enabled=True,
+    )
+    db.add(row_b)
+    db.commit()
+    db.refresh(row_b)
+    ga4_service._token_cache[row_b.id] = (
+        "fake-access-token-b",
+        datetime(2999, 1, 1, tzinfo=timezone.utc),
+    )
+    calls: list[str] = []
+
+    def run_report(_access_token, property_id, _body):
+        calls.append(property_id)
+        return {"rows": []}
+
+    monkeypatch.setattr(
+        "app.services.site_analytics_service.google_oauth_client.run_report",
+        run_report,
+    )
+    body_a = {"dateRanges": [{"startDate": "2026-07-01", "endDate": "2026-07-07"}]}
+    body_b = {"dateRanges": [{"startDate": "2026-07-08", "endDate": "2026-07-14"}]}
+
+    svc._cached_report(db, row_a, body_a)
+    svc._cached_report(db, row_a, body_a)
+    svc._cached_report(db, row_b, body_a)
+    svc._cached_report(db, row_a, body_b)
+
+    assert calls == [PROPERTY_ID, "222222222", PROPERTY_ID]
+
+
 # --------------------------------------------------------------------------- #
 # Ecommerce funnel
 # --------------------------------------------------------------------------- #
@@ -326,6 +368,45 @@ def test_reconciliation_with_no_orders_and_no_ga4_transactions_is_empty(db, monk
     assert out.conversion_by_source == []
 
 
+def test_bosla_reconciliation_orders_are_store_isolated(db):
+    import_a = _import(db)
+    import_b = Import(
+        store_id=2,
+        original_filename="b.xlsx",
+        stored_filename="b",
+        file_hash="B",
+        file_size=1,
+        file_type="xlsx",
+        status="COMPLETED",
+    )
+    db.add(import_b)
+    db.flush()
+    _order(
+        db,
+        import_a,
+        "STORE-A",
+        100,
+        datetime(2026, 7, 5, tzinfo=timezone.utc),
+    )
+    order_b = _order(
+        db,
+        import_b,
+        "STORE-B",
+        200,
+        datetime(2026, 7, 5, tzinfo=timezone.utc),
+    )
+    order_b.store_id = 2
+    db.commit()
+
+    with store_scope(1):
+        store_a = svc._fetch_bosla_orders(db, F_NO_COMPARE)
+    with store_scope(2):
+        store_b = svc._fetch_bosla_orders(db, F_NO_COMPARE)
+
+    assert store_a == {"STORE-A": 100.0}
+    assert store_b == {"STORE-B": 200.0}
+
+
 # --------------------------------------------------------------------------- #
 # HTTP-level: guards + RBAC wired through the routes
 # --------------------------------------------------------------------------- #
@@ -333,6 +414,7 @@ def test_reconciliation_with_no_orders_and_no_ga4_transactions_is_empty(db, monk
 def http_client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
     ga4_service._token_cache.clear()
+    svc.clear_report_cache()
     engine = create_engine(f"sqlite:///{tmp_path / 'site_analytics.db'}")
     Base.metadata.create_all(engine)
     TestSession = sessionmaker(bind=engine)
@@ -356,6 +438,7 @@ def http_client(tmp_path, monkeypatch):
     finally:
         app.dependency_overrides.pop(get_db, None)
         ga4_service._token_cache.clear()
+        svc.clear_report_cache()
 
 
 def _viewer_headers(client):

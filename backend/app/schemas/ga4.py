@@ -12,16 +12,18 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from fastapi import Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class GA4StatusOut(BaseModel):
     provider: str = "ga4"
     status: str
     enabled: bool
+    google_subject_id: str | None
     google_account_email: str | None
     ga4_account_id: str | None
     ga4_property_id: str | None
+    ga4_property_name: str | None
     site_domain: str | None
     last_tested_at: datetime | None
     last_success_at: datetime | None
@@ -67,6 +69,14 @@ class SiteAnalyticsFilter(BaseModel):
     date_from: date
     date_to: date
     compare: bool = False
+
+    @model_validator(mode="after")
+    def validate_window(self) -> "SiteAnalyticsFilter":
+        if self.date_from > self.date_to:
+            raise ValueError("date_from must not be after date_to")
+        if (self.date_to - self.date_from).days > 366:
+            raise ValueError("GA4 report window cannot exceed 366 days")
+        return self
 
 
 class MetricComparison(BaseModel):

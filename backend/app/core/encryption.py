@@ -1,10 +1,8 @@
 """Symmetric encryption for integration secrets stored at rest.
 
-Uses Fernet (AES-128-CBC + HMAC-SHA256), keyed from ``GA4_TOKEN_ENCRYPTION_KEY``
-when set, otherwise derived from ``SECRET_KEY`` — same posture as the refresh
-session hashing in ``auth_service.py``: rotating the fallback key invalidates
-the stored connection (a reconnect is then required), which is documented in
-config.py rather than hidden.
+Uses Fernet (AES-128-CBC + HMAC-SHA256), keyed only from the dedicated
+``GA4_TOKEN_ENCRYPTION_KEY``. Reusing the application signing secret is
+intentionally forbidden.
 
 ``decrypt`` never raises: corrupt or foreign ciphertext (e.g. after a key
 rotation) returns ``None`` so callers treat it as "needs reconnect", not a
@@ -24,7 +22,9 @@ from app.core.config import settings
 def _fernet() -> Fernet:
     # Recomputed per call (cheap) rather than cached, so a test or a runtime
     # key rotation is picked up immediately instead of reusing a stale key.
-    key_material = settings.GA4_TOKEN_ENCRYPTION_KEY or settings.SECRET_KEY
+    key_material = settings.GA4_TOKEN_ENCRYPTION_KEY
+    if not key_material or key_material == settings.SECRET_KEY:
+        raise RuntimeError("GA4 credential encryption is not configured")
     key = base64.urlsafe_b64encode(hashlib.sha256(key_material.encode("utf-8")).digest())
     return Fernet(key)
 

@@ -6,17 +6,21 @@ import pytest
 from fastapi import Depends
 
 from app.api.deps import get_current_user, get_request_store_context
+from app.core.config import settings
 from app.core.store_scope import reset_store_id, set_store_id
 from app.main import app
 
 
 @pytest.fixture(autouse=True)
-def legacy_endpoint_store_context(request):
+def legacy_endpoint_store_context(request, monkeypatch):
     """Keep pre-Phase-2 endpoint tests focused on their original contracts.
 
     Phase 2 security tests opt into the real dependency with the
     ``phase2_store_context`` marker.
     """
+    monkeypatch.setattr(settings, "GA4_TOKEN_ENCRYPTION_KEY", "test-only-ga4-key")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "test-client-id")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "test-client-secret")
     if request.node.get_closest_marker("phase2_store_context"):
         yield
         return
