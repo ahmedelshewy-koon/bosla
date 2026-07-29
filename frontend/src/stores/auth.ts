@@ -12,7 +12,7 @@ import type { User } from '@/types';
  * localStorage/sessionStorage/IndexedDB. Reloading the page starts in
  * `restoring` and attempts a cookie-based refresh to re-establish the session.
  */
-export type AuthStatus = 'restoring' | 'authenticated' | 'anonymous';
+type AuthStatus = 'restoring' | 'authenticated' | 'anonymous';
 
 interface AuthState {
   accessToken: string | null;

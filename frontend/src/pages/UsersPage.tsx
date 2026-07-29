@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react';
+import { Eye, KeyRound, Pencil, Plus, ShieldCheck, ShieldOff, UserCheck, UserX, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,7 +10,7 @@ import { DataTable, Pagination, type Column } from '@/components/common/DataTabl
 import { Modal } from '@/components/common/Modal';
 import { useAuthStore } from '@/stores/auth';
 
-const ROLES = ['admin', 'analyst', 'viewer'] as const;
+const ROLES = ['admin', 'viewer'] as const;
 
 type DialogState =
   | { kind: 'create' }
@@ -71,11 +71,29 @@ export default function UsersPage() {
   });
 
   const dateLocale = i18n.language.startsWith('ar') ? 'ar-SA' : 'en-GB';
+  const users = query.data?.items ?? [];
+  const activeUsers = query.data?.active_total ?? users.filter((user) => user.is_active).length;
+  const adminUsers = query.data?.admin_total ?? users.filter((user) => user.role === 'admin').length;
 
   const columns: Column<AdminUserRow>[] = [
     { key: 'name', header: t('pages:users.name'), render: (u) => <span className="font-medium text-text-main">{u.name}</span> },
     { key: 'email', header: t('pages:users.email'), render: (u) => <span dir="ltr">{u.email}</span> },
-    { key: 'role', header: t('pages:users.role'), render: (u) => t(`pages:users.roles.${u.role}`) },
+    {
+      key: 'role',
+      header: t('pages:users.role'),
+      render: (u) => (
+        <span
+          className={
+            u.role === 'admin'
+              ? 'inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary'
+              : 'inline-flex items-center gap-1.5 rounded-full bg-slate-500/10 px-2.5 py-1 text-xs font-semibold text-text-muted'
+          }
+        >
+          {u.role === 'admin' ? <ShieldCheck className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {t(`pages:users.roles.${u.role}`, { defaultValue: t('pages:users.roles.viewer') })}
+        </span>
+      ),
+    },
     {
       key: 'is_active',
       header: t('pages:users.status'),
@@ -136,7 +154,10 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-extrabold text-text-main">{t('pages:users.title')}</h2>
+      <div>
+        <h2 className="text-xl font-extrabold text-text-main">{t('pages:users.title')}</h2>
+        <p className="mt-1 text-sm text-text-muted">{t('pages:users.subtitle')}</p>
+      </div>
 
       {banner && (
         <div
@@ -150,6 +171,12 @@ export default function UsersPage() {
           {banner.text}
         </div>
       )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SummaryCard icon={<UsersRound className="h-5 w-5" />} label={t('pages:users.totalUsers')} value={query.data?.total ?? 0} />
+        <SummaryCard icon={<UserCheck className="h-5 w-5" />} label={t('pages:users.activeUsers')} value={activeUsers} tone="success" />
+        <SummaryCard icon={<ShieldCheck className="h-5 w-5" />} label={t('pages:users.adminUsers')} value={adminUsers} tone="primary" />
+      </div>
 
       <SectionCard
         title={t('pages:users.listTitle')}
@@ -207,7 +234,7 @@ export default function UsersPage() {
           </div>
         </div>
 
-        <DataTable columns={columns} rows={query.data?.items ?? []} loading={query.isLoading} />
+        <DataTable columns={columns} rows={users} loading={query.isLoading} />
         <Pagination
           page={query.data?.page ?? page}
           pages={query.data?.pages ?? 1}
@@ -247,6 +274,35 @@ export default function UsersPage() {
           </div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+function SummaryCard({
+  icon,
+  label,
+  value,
+  tone = 'neutral',
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  tone?: 'neutral' | 'success' | 'primary';
+}) {
+  const toneClass =
+    tone === 'success'
+      ? 'bg-success/10 text-success'
+      : tone === 'primary'
+        ? 'bg-primary/10 text-primary'
+        : 'bg-slate-500/10 text-text-muted';
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-card-border bg-card-bg p-4 shadow-sm">
+      <div className={`grid h-10 w-10 place-items-center rounded-xl ${toneClass}`}>{icon}</div>
+      <div>
+        <p className="text-xs text-text-muted">{label}</p>
+        <p className="text-xl font-extrabold text-text-main">{value}</p>
+      </div>
     </div>
   );
 }
@@ -351,6 +407,9 @@ function UserFormDialog({
               </option>
             ))}
           </select>
+          <p className="mt-1 text-[11px] text-text-muted">
+            {t(role === 'admin' ? 'pages:users.adminRoleHint' : 'pages:users.viewerRoleHint')}
+          </p>
         </div>
         {!user && (
           <div>

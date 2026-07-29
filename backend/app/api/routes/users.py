@@ -58,7 +58,7 @@ def _normalize_email(email: str) -> str:
 
 
 def _validate_role(role: str) -> str:
-    values = {r.value for r in UserRole}
+    values = {UserRole.ADMIN.value, UserRole.VIEWER.value}
     if role not in values:
         raise ValidationAppError(
             "الدور المحدد غير صالح.",
@@ -144,6 +144,12 @@ def list_users(
     total = db.execute(
         select(func.count()).select_from(User).where(*conditions)
     ).scalar_one()
+    active_total = db.execute(
+        select(func.count()).select_from(User).where(User.is_active.is_(True))
+    ).scalar_one()
+    admin_total = db.execute(
+        select(func.count()).select_from(User).where(User.role == UserRole.ADMIN.value)
+    ).scalar_one()
     rows = db.execute(
         select(User).where(*conditions).order_by(User.created_at.desc(), User.id.desc())
         .offset((page - 1) * page_size).limit(page_size)
@@ -151,6 +157,8 @@ def list_users(
     return ok({
         "items": [_user_row(u) for u in rows],
         "total": total,
+        "active_total": active_total,
+        "admin_total": admin_total,
         "page": page,
         "page_size": page_size,
         "pages": (total + page_size - 1) // page_size,

@@ -105,12 +105,12 @@ def test_create_list_search_and_filters(client):
 
     r = client.post("/api/users", json={
         "name": "Sara Ahmed", "email": "  Sara.Ahmed@Example.COM ",
-        "role": "analyst", "password": "Str0ngpass", "is_active": True,
+        "role": "viewer", "password": "Str0ngpass", "is_active": True,
     }, headers=headers)
     assert r.status_code == 200, r.text
     created = r.json()["data"]
     assert created["email"] == "sara.ahmed@example.com"  # normalized
-    assert created["role"] == "analyst"
+    assert created["role"] == "viewer"
     assert created["is_active"] is True
     assert "password_hash" not in created
 
@@ -118,6 +118,8 @@ def test_create_list_search_and_filters(client):
     r = client.get("/api/users", headers=headers)
     data = r.json()["data"]
     assert data["total"] == 4
+    assert data["active_total"] == 4
+    assert data["admin_total"] == 1
     assert data["pages"] == 1
     assert {u["email"] for u in data["items"]} >= {"sara.ahmed@example.com"}
 
@@ -132,10 +134,10 @@ def test_create_list_search_and_filters(client):
     assert r.json()["data"]["total"] == 1
 
     # Role filter
-    r = client.get("/api/users", params={"role": "analyst"}, headers=headers)
+    r = client.get("/api/users", params={"role": "viewer"}, headers=headers)
     data = r.json()["data"]
     assert data["total"] == 2
-    assert all(u["role"] == "analyst" for u in data["items"])
+    assert all(u["role"] == "viewer" for u in data["items"])
 
     # is_active filter
     target_id = created["id"]
@@ -195,10 +197,11 @@ def test_password_policy_rejected(client, bad):
 
 def test_invalid_role_rejected(client):
     headers = _admin(client)
-    r = client.post("/api/users", json={
-        "name": "R", "email": "r@example.com", "role": "superuser", "password": "Str0ngpass",
-    }, headers=headers)
-    assert r.status_code == 422
+    for role in ("analyst", "superuser"):
+        r = client.post("/api/users", json={
+            "name": "R", "email": f"{role}@example.com", "role": role, "password": "Str0ngpass",
+        }, headers=headers)
+        assert r.status_code == 422
 
 
 def test_admin_cannot_deactivate_self(client):

@@ -47,5 +47,7 @@ def require_roles(*roles: UserRole) -> Callable:
 
 # Convenience dependencies.
 require_admin = require_roles(UserRole.ADMIN)
-require_analyst = require_roles(UserRole.ADMIN, UserRole.ANALYST)
+# Import-compatible alias for existing write routes. The application now has
+# two access levels: admins can write; all other accounts are read-only.
+require_analyst = require_roles(UserRole.ADMIN)
 require_viewer = require_roles(UserRole.ADMIN, UserRole.ANALYST, UserRole.VIEWER)
