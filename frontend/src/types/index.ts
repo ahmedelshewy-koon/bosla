@@ -22,6 +22,47 @@ export interface User {
   email: string;
   role: 'admin' | 'analyst' | 'viewer';
   is_active: boolean;
+  organizations?: TenantOrganization[];
+  default_organization_id?: number | null;
+  default_store_id?: number | null;
+}
+
+export type TenantRole = 'admin' | 'viewer';
+
+export interface TenantStore {
+  id: number;
+  organization_id: number;
+  name: string;
+  slug: string;
+  domain: string | null;
+  timezone: string;
+  currency: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TenantOrganization {
+  id: number;
+  name: string;
+  slug: string;
+  is_active: boolean;
+  membership_role: TenantRole;
+  created_at: string;
+  updated_at: string;
+  stores?: TenantStore[];
+}
+
+export interface TenantMembership {
+  id: number;
+  organization_id: number;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  role: TenantRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface DashboardKpis {

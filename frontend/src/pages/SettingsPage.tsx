@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { settingsApi } from '@/api/endpoints';
 import { SectionCard } from '@/components/common/Card';
 import { toast } from '@/components/common/Toast';
+import { TenantSettings } from '@/components/settings/TenantSettings';
 import { useAuthStore } from '@/stores/auth';
 
 const STATUSES = ['COMPLETED', 'PENDING', 'PROCESSING', 'FAILED', 'CANCELLED', 'REFUNDED', 'UNKNOWN'];
@@ -49,6 +50,8 @@ export default function SettingsPage() {
           {t('pages:users.readOnlyNotice')}
         </div>
       )}
+
+      <TenantSettings />
 
       <SectionCard title={t('pages:settings.title')}>
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">

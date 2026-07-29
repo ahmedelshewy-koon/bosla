@@ -33,6 +33,9 @@ import type {
   StatusRow,
   SuggestionRow,
   SuggestionStatus,
+  TenantMembership,
+  TenantOrganization,
+  TenantStore,
   TrendPoint,
   User,
   VendorRow,
@@ -295,6 +298,37 @@ export const settingsApi = {
   employees: () => get<EmployeeRow[]>('/settings/employees'),
   addEmployee: (name: string) => post<EmployeeRow>('/settings/employees', { name }),
   deleteEmployee: (id: number) => del(`/settings/employees/${id}`),
+};
+
+// ---- Tenant foundation ----
+export const tenantsApi = {
+  organizations: () => get<TenantOrganization[]>('/organizations'),
+  createOrganization: (body: { name: string; slug: string }) =>
+    post<TenantOrganization>('/organizations', body),
+  updateOrganization: (id: number, body: { name?: string; slug?: string; is_active?: boolean }) =>
+    patch<TenantOrganization>(`/organizations/${id}`, body),
+  stores: (organizationId: number) =>
+    get<TenantStore[]>(`/organizations/${organizationId}/stores`),
+  createStore: (
+    organizationId: number,
+    body: { name: string; slug: string; domain?: string | null; timezone: string; currency: string },
+  ) => post<TenantStore>(`/organizations/${organizationId}/stores`, body),
+  updateStore: (
+    organizationId: number,
+    storeId: number,
+    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'timezone' | 'currency' | 'is_active'>>,
+  ) => patch<TenantStore>(`/organizations/${organizationId}/stores/${storeId}`, body),
+  memberships: (organizationId: number) =>
+    get<TenantMembership[]>(`/organizations/${organizationId}/memberships`),
+  addMembership: (
+    organizationId: number,
+    body: { user_id: number; role: 'admin' | 'viewer'; is_active?: boolean },
+  ) => post<TenantMembership>(`/organizations/${organizationId}/memberships`, body),
+  updateMembership: (
+    organizationId: number,
+    membershipId: number,
+    body: { role?: 'admin' | 'viewer'; is_active?: boolean },
+  ) => patch<TenantMembership>(`/organizations/${organizationId}/memberships/${membershipId}`, body),
 };
 
 // ---- Users (admin) ----

@@ -158,7 +158,24 @@
   "settings": {
     "title": "Settings", "currency": "Currency", "timezone": "Timezone", "statusMapping": "Order Status Mapping",
     "mappingTemplates": "Column Mapping Templates", "originalValue": "Original Value", "normalizedStatus": "Normalized Status", "addMapping": "Add Mapping",
-    "employees": "Employees", "employeeName": "Employee name", "addEmployee": "Add employee"
+    "employees": "Employees", "employeeName": "Employee name", "addEmployee": "Add employee",
+    "tenants": {
+      "title": "Organizations, stores, and memberships",
+      "subtitle": "Manage tenant access. Sales analytics are not store-scoped in this phase.",
+      "organizationName": "Organization name", "storeName": "Store name", "slug": "Slug",
+      "domain": "Domain", "timezone": "IANA timezone", "currency": "ISO currency",
+      "createOrganization": "Create organization", "createStore": "Create store",
+      "stores": "Stores", "memberships": "Memberships", "userId": "Existing user ID",
+      "role": "Tenant role", "addMembership": "Add membership",
+      "roles": { "admin": "Admin", "viewer": "Viewer" },
+      "active": "Active", "inactive": "Inactive", "activate": "Activate", "deactivate": "Deactivate", "edit": "Edit",
+      "loading": "Loading…", "error": "Could not load tenant settings.", "saveError": "The change could not be saved.",
+      "emptyOrganizations": "No organizations are available.", "emptyStores": "No stores yet.", "emptyMemberships": "No memberships yet.",
+      "inactiveOrganizationNotice": "Activate this organization before using its stores or memberships.",
+      "confirmDeactivateOrganization": "Deactivate this organization? Its stores will become unavailable.",
+      "confirmDeactivateStore": "Deactivate this store?",
+      "confirmDeactivateMembership": "Deactivate this membership?"
+    }
   },
   "integrations": {
     "title": "Integrations",
