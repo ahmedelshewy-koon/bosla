@@ -24,6 +24,11 @@ from app.database.session import get_db
 from app.models.user import User
 from app.schemas.common import ok
 from app.schemas.ga4 import GA4SelectPropertyRequest
+from app.schemas.integrations import (
+    CustomIntegrationCreate,
+    CustomIntegrationTestRequest,
+    CustomIntegrationUpdate,
+)
 from app.services import ga4_service, integrations_service
 
 router = APIRouter()
@@ -35,6 +40,48 @@ _oauth_callback_rate_limit = Depends(ip_rate_limit("ga4_oauth_callback", "RATE_L
 @router.get("")
 def list_integrations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return ok([row.model_dump(mode="json") for row in integrations_service.list_integrations(db)])
+
+
+@router.post("/custom", dependencies=[_admin_rate_limit])
+def create_custom_integration(
+    body: CustomIntegrationCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return ok(
+        integrations_service.create_custom_integration(db, body, admin).model_dump(mode="json")
+    )
+
+
+@router.post("/custom/test", dependencies=[_admin_rate_limit])
+def test_custom_integration(
+    body: CustomIntegrationTestRequest,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return ok(integrations_service.test_custom_configuration(db, body).model_dump(mode="json"))
+
+
+@router.patch("/custom/{provider}", dependencies=[_admin_rate_limit])
+def update_custom_integration(
+    provider: str,
+    body: CustomIntegrationUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    return ok(
+        integrations_service.update_custom_integration(db, provider, body).model_dump(mode="json")
+    )
+
+
+@router.delete("/custom/{provider}", dependencies=[_admin_rate_limit])
+def delete_custom_integration(
+    provider: str,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    integrations_service.delete_custom_integration(db, provider)
+    return ok({"deleted": True})
 
 
 @router.get("/{provider}")

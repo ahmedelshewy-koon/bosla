@@ -1,4 +1,4 @@
-"""Symmetric encryption for secrets we must store at rest (GA4 refresh tokens).
+"""Symmetric encryption for integration secrets stored at rest.
 
 Uses Fernet (AES-128-CBC + HMAC-SHA256), keyed from ``GA4_TOKEN_ENCRYPTION_KEY``
 when set, otherwise derived from ``SECRET_KEY`` — same posture as the refresh

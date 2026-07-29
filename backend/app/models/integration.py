@@ -43,3 +43,4 @@ class Integration(Base, TimestampMixin):
     ga4_property_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     site_domain: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    encrypted_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
