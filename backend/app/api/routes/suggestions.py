@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_analyst
+from app.api.deps import get_current_user, require_store_writer
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.common import ok
@@ -30,6 +30,6 @@ def act_on_suggestion(
     product_name: str,
     body: SuggestionActionRequest,
     db: Session = Depends(get_db),
-    user: User = Depends(require_analyst),
+    user: User = Depends(require_store_writer),
 ):
     return ok(suggestions_service.set_action(db, product_name, body.status, body.note, user.id))

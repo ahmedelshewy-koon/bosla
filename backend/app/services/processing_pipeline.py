@@ -26,6 +26,8 @@ class ProcessingResult:
     orders: list[AggregatedOrder]
     customers: list[CustomerRecord]
     issues: list[dq.Issue]
+    store_id: int | None = None
+    source_type: str = "MANUAL_UPLOAD"
 
     @property
     def valid_row_count(self) -> int:
@@ -54,6 +56,8 @@ def run_pipeline(
     status_map: dict[str, str] | None = None,
     total_setting: str = "auto",
     source_file: str | None = None,
+    store_id: int | None = None,
+    source_type: str = "MANUAL_UPLOAD",
 ) -> ProcessingResult:
     rows, row_issues = process_rows(parsed, mapping, status_map, source_file)
     orders, agg_issues = aggregate_orders(rows, total_setting, source_file)
@@ -63,4 +67,6 @@ def run_pipeline(
         orders=orders,
         customers=customers,
         issues=row_issues + agg_issues,
+        store_id=store_id,
+        source_type=source_type,
     )

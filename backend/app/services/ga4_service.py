@@ -29,6 +29,7 @@ from app.core.config import settings
 from app.core.exceptions import ValidationAppError
 from app.models.integration import Integration
 from app.models.oauth_state import OAuthState
+from app.core.store_scope import store_scope
 from app.models.user import User
 from app.schemas.ga4 import GA4PropertyOption, GA4StatusOut, GA4TestResult
 from app.services import google_oauth_client
@@ -86,7 +87,7 @@ def create_state(db: Session, user: User) -> str:
     return raw
 
 
-def consume_state(db: Session, raw_state: str) -> None:
+def consume_state(db: Session, raw_state: str) -> int:
     row = db.execute(
         select(OAuthState).where(
             OAuthState.provider == "ga4", OAuthState.state_hash == _hash_state(raw_state)
@@ -106,6 +107,7 @@ def consume_state(db: Session, raw_state: str) -> None:
         )
     row.consumed_at = _now()
     db.commit()
+    return row.store_id
 
 
 # --------------------------------------------------------------------------- #
@@ -177,8 +179,12 @@ def start_oauth(db: Session, user: User) -> str:
 
 
 def handle_callback(db: Session, code: str, raw_state: str) -> None:
-    consume_state(db, raw_state)
+    store_id = consume_state(db, raw_state)
+    with store_scope(store_id):
+        _complete_callback(db, code)
 
+
+def _complete_callback(db: Session, code: str) -> None:
     try:
         token_payload = google_oauth_client.exchange_code(code)
     except GoogleApiError as exc:

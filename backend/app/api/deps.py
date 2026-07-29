@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 
 import jwt
@@ -15,6 +15,7 @@ from app.core.exceptions import AuthError, ForbiddenError
 from app.core.security import decode_token
 from app.database.session import get_db
 from app.models.user import User
+from app.core.store_scope import reset_store_id, set_store_id
 from app.models.tenant import Organization, OrganizationMembership, Store
 
 
@@ -175,3 +176,86 @@ def require_store_tenant_admin(
             "Tenant administrator permission is required.",
         )
     return context
+
+
+async def get_request_store_context(
+    x_organization_id: int | None = Header(
+        default=None, alias="X-Organization-ID"
+    ),
+    x_store_id: int | None = Header(default=None, alias="X-Store-ID"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> AsyncGenerator[TenantContext, None]:
+    """Resolve and retain the verified Store for one data request.
+
+    Older clients may omit both headers; in that case the first active store in
+    the user's first active membership is selected. Supplying only one header,
+    or mismatched identifiers, fails with the same non-enumerating 404.
+    """
+    if (x_organization_id is None) != (x_store_id is None):
+        _tenant_not_found()
+
+    if x_organization_id is None:
+        row = db.execute(
+            select(Organization, OrganizationMembership, Store)
+            .join(
+                OrganizationMembership,
+                OrganizationMembership.organization_id == Organization.id,
+            )
+            .join(Store, Store.organization_id == Organization.id)
+            .where(
+                OrganizationMembership.user_id == user.id,
+                OrganizationMembership.is_active.is_(True),
+                Organization.is_active.is_(True),
+                Store.is_active.is_(True),
+            )
+            .order_by(
+                OrganizationMembership.created_at,
+                OrganizationMembership.id,
+                Store.created_at,
+                Store.id,
+            )
+        ).first()
+    else:
+        row = db.execute(
+            select(Organization, OrganizationMembership, Store)
+            .join(
+                OrganizationMembership,
+                OrganizationMembership.organization_id == Organization.id,
+            )
+            .join(Store, Store.organization_id == Organization.id)
+            .where(
+                Organization.id == x_organization_id,
+                Store.id == x_store_id,
+                Store.organization_id == x_organization_id,
+                OrganizationMembership.user_id == user.id,
+                OrganizationMembership.is_active.is_(True),
+                Organization.is_active.is_(True),
+                Store.is_active.is_(True),
+            )
+        ).first()
+    if row is None:
+        _tenant_not_found()
+    organization, membership, store = row
+    context = TenantContext(
+        organization=organization,
+        membership=membership,
+        user=user,
+        store=store,
+    )
+    token = set_store_id(store.id)
+    try:
+        yield context
+    finally:
+        reset_store_id(token)
+
+
+def require_store_writer(
+    context: TenantContext = Depends(get_request_store_context),
+) -> User:
+    if context.membership.role != UserRole.ADMIN.value:
+        raise ForbiddenError(
+            "لا تملك صلاحية تعديل بيانات هذا المتجر.",
+            "Tenant administrator permission is required for this operation.",
+        )
+    return context.user

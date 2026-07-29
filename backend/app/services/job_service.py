@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.core import metrics
 from app.core.config import settings
 from app.core.exceptions import AppError, NotFoundError, ValidationAppError
+from app.core.store_scope import reset_store_id, set_store_id
 from app.models.job import Job
 from app.schemas.lifecycle import LifecycleFilter
 
@@ -160,11 +161,13 @@ def run_job(public_id: str) -> None:
     from app.database.session import SessionLocal
 
     db = SessionLocal()
+    scope_token = None
     try:
         job = db.execute(select(Job).where(Job.public_id == public_id)).scalar_one_or_none()
         if job is None:
             logger.warning("job %s vanished before execution", public_id)
             return
+        scope_token = set_store_id(job.store_id)
         if job.status == "cancelled":
             return
         if job.status == "running":
@@ -203,6 +206,8 @@ def run_job(public_id: str) -> None:
         metrics.record_job(job_type, "completed", duration)
         logger.info("job done id=%s type=%s duration=%.1fs", job.public_id, job_type, duration)
     finally:
+        if scope_token is not None:
+            reset_store_id(scope_token)
         db.close()
 
 

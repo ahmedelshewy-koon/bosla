@@ -4,10 +4,10 @@ from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class ProductSuggestionAction(Base, TimestampMixin):
+class ProductSuggestionAction(Base, TimestampMixin, StoreScopedMixin):
     """A user's decision (applied/dismissed) on a system-generated promotion
     suggestion for a product (section 32). Absence of a row means "pending"."""
 
@@ -22,5 +22,7 @@ class ProductSuggestionAction(Base, TimestampMixin):
     )
 
     __table_args__ = (
-        UniqueConstraint("product_name", name="uq_product_suggestion_product"),
+        UniqueConstraint(
+            "store_id", "product_name", name="uq_product_suggestion_store_product"
+        ),
     )

@@ -81,7 +81,7 @@ def login(body: LoginRequest, request: Request, response: Response,
             "access_token": create_token(user.id, "access", {"role": user.role}),
             "token_type": "bearer",
         },
-        "user": UserOut.model_validate(user).model_dump(),
+        "user": _user_payload(db, user),
     })
 
 
@@ -101,7 +101,7 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
     return ok({
         "access_token": create_token(user.id, "access", {"role": user.role}),
         "token_type": "bearer",
-        "user": UserOut.model_validate(user).model_dump(),
+        "user": _user_payload(db, user),
     })
 
 
@@ -122,11 +122,7 @@ def logout_all(response: Response, db: Session = Depends(get_db),
     return ok({"revoked_sessions": revoked})
 
 
-@router.get("/me")
-def me(
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
+def _user_payload(db: Session, user: User) -> dict:
     """Backward-compatible user payload enriched with active tenant access."""
     rows = db.execute(
         select(Organization, OrganizationMembership)
@@ -158,12 +154,15 @@ def me(
         store_rows = [
             {
                 "id": store.id,
+                "organization_id": organization.id,
                 "name": store.name,
                 "slug": store.slug,
                 "domain": store.domain,
                 "timezone": store.timezone,
                 "currency": store.currency,
                 "is_active": store.is_active,
+                "created_at": store.created_at.isoformat(),
+                "updated_at": store.updated_at.isoformat(),
             }
             for store in stores
         ]
@@ -176,6 +175,8 @@ def me(
                 "slug": organization.slug,
                 "is_active": organization.is_active,
                 "membership_role": membership.role,
+                "created_at": organization.created_at.isoformat(),
+                "updated_at": organization.updated_at.isoformat(),
                 "stores": store_rows,
             }
         )
@@ -189,4 +190,13 @@ def me(
             "default_store_id": default_store_id,
         }
     )
-    return ok(data)
+    return data
+
+
+@router.get("/me")
+def me(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Backward-compatible user payload enriched with active tenant access."""
+    return ok(_user_payload(db, user))

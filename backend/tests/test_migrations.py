@@ -86,6 +86,63 @@ def test_upgrade_from_0015_to_head_keeps_user(db_url):
         )
     engine.dispose()
 
+
+def test_upgrade_from_0016_backfills_default_store(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0016_tenant_foundation")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        user_id = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'phase2@example.com', 'x', 'admin', 1)"
+            )
+        ).lastrowid
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Default', 'default', 1)"
+            )
+        ).lastrowid
+        store_id = conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', 1)"
+            ),
+            {"organization_id": organization_id},
+        ).lastrowid
+        conn.execute(
+            text(
+                "INSERT INTO organization_memberships "
+                "(organization_id, user_id, role, is_active) "
+                "VALUES (:organization_id, :user_id, 'admin', 1)"
+            ),
+            {"organization_id": organization_id, "user_id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO status_mappings "
+                "(original_value, normalized_status) VALUES ('paid', 'COMPLETED')"
+            )
+        )
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT store_id FROM status_mappings WHERE original_value='paid'")
+        ).scalar_one()
+        revision = conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+    engine.dispose()
+    assert row == store_id
+    assert revision == "0017_store_data_isolation"
+
     command.upgrade(cfg, "head")
 
     engine = create_engine(db_url)

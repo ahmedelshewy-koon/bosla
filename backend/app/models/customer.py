@@ -6,10 +6,10 @@ from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class Customer(Base, TimestampMixin):
+class Customer(Base, TimestampMixin, StoreScopedMixin):
     """Deduplicated customer identity (section 12)."""
 
     __tablename__ = "customers"
@@ -30,6 +30,6 @@ class Customer(Base, TimestampMixin):
     last_purchase_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("import_id", "customer_key", name="uq_customer_import_key"),
-        Index("ix_customers_import_key", "import_id", "customer_key"),
+        UniqueConstraint("store_id", "customer_key", name="uq_customer_store_key"),
+        Index("ix_customers_store_key", "store_id", "customer_key"),
     )

@@ -5,10 +5,10 @@ from app.database.types import JSONType
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class SourceRow(Base, TimestampMixin):
+class SourceRow(Base, TimestampMixin, StoreScopedMixin):
     """Raw preserved source row (section 13). Never discards original values."""
 
     __tablename__ = "source_rows"

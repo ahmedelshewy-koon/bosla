@@ -6,9 +6,10 @@ from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
+from app.models.mixins import StoreScopedMixin
 
 
-class OAuthState(Base):
+class OAuthState(Base, StoreScopedMixin):
     """Single-use, HMAC-hashed CSRF state for OAuth authorization-code flows.
 
     Mirrors ``RefreshSession``'s hash-stored / replay-guarded shape (see

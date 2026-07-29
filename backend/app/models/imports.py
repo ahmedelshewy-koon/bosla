@@ -8,10 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import ImportStatus
 from app.database.session import Base
-from app.models.mixins import SoftDeleteMixin, TimestampMixin
+from app.models.mixins import SoftDeleteMixin, StoreScopedMixin, TimestampMixin
 
 
-class Import(Base, TimestampMixin, SoftDeleteMixin):
+class Import(Base, TimestampMixin, SoftDeleteMixin, StoreScopedMixin):
     """One uploaded file → one import run (section 32)."""
 
     __tablename__ = "imports"
@@ -22,6 +22,9 @@ class Import(Base, TimestampMixin, SoftDeleteMixin):
     file_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     file_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_type: Mapped[str] = mapped_column(
+        String(32), default="MANUAL_UPLOAD", nullable=False, index=True
+    )
 
     sheet_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     header_row: Mapped[int | None] = mapped_column(Integer, nullable=True)

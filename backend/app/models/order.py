@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
-from app.models.mixins import SoftDeleteMixin, TimestampMixin
+from app.models.mixins import SoftDeleteMixin, StoreScopedMixin, TimestampMixin
 
 
-class Order(Base, TimestampMixin, SoftDeleteMixin):
+class Order(Base, TimestampMixin, SoftDeleteMixin, StoreScopedMixin):
     """Order-level record (one per distinct order_number) — section 13."""
 
     __tablename__ = "orders"
@@ -63,6 +63,7 @@ class Order(Base, TimestampMixin, SoftDeleteMixin):
     )
 
     __table_args__ = (
+        UniqueConstraint("store_id", "order_number", name="uq_orders_store_number"),
         Index("ix_orders_import_status", "import_id", "order_status_normalized"),
         Index("ix_orders_import_date", "import_id", "created_at_parsed"),
         Index("ix_orders_vendor_lookup", "import_id", "customer_key"),

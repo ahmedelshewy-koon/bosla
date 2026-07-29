@@ -70,6 +70,46 @@ def test_fresh_migration_to_head(engine):
     assert expected <= tables
 
 
+def test_store_isolation_upgrade_from_0016(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0016_tenant_foundation")
+    with engine.begin() as conn:
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Default', 'default', true) RETURNING id"
+            )
+        ).scalar_one()
+        store_id = conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', true) RETURNING id"
+            ),
+            {"organization_id": organization_id},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO status_mappings "
+                "(original_value, normalized_status) VALUES ('paid', 'COMPLETED')"
+            )
+        )
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as conn:
+        assert conn.execute(
+            text(
+                "SELECT store_id FROM status_mappings "
+                "WHERE original_value = 'paid'"
+            )
+        ).scalar_one() == store_id
+        assert conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one() == "0017_store_data_isolation"
+
+
 def test_upgrade_from_0001_preserves_data(engine):
     cfg = _alembic_cfg(PG_URL)
     command.upgrade(cfg, "0001_initial")
@@ -162,6 +202,22 @@ def test_single_alembic_head():
 def pg_session(engine):
     # Build schema straight from metadata for the runtime tests.
     Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        organization_id = connection.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Test', 'test', true) RETURNING id"
+            )
+        ).scalar_one()
+        connection.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', true)"
+            ),
+            {"organization_id": organization_id},
+        )
     Session = sessionmaker(bind=engine)
     yield Session
     engine.dispose()

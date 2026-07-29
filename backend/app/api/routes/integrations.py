@@ -16,7 +16,12 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_admin
+from app.api.deps import (
+    TenantContext,
+    get_current_user,
+    get_request_store_context,
+    require_store_writer,
+)
 from app.core.config import settings
 from app.core.exceptions import AppError
 from app.core.rate_limit import ip_rate_limit, user_rate_limit
@@ -38,7 +43,11 @@ _oauth_callback_rate_limit = Depends(ip_rate_limit("ga4_oauth_callback", "RATE_L
 
 
 @router.get("")
-def list_integrations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_integrations(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    context: TenantContext = Depends(get_request_store_context),
+):
     return ok([row.model_dump(mode="json") for row in integrations_service.list_integrations(db)])
 
 
@@ -46,7 +55,7 @@ def list_integrations(db: Session = Depends(get_db), user: User = Depends(get_cu
 def create_custom_integration(
     body: CustomIntegrationCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_store_writer),
 ):
     return ok(
         integrations_service.create_custom_integration(db, body, admin).model_dump(mode="json")
@@ -57,7 +66,7 @@ def create_custom_integration(
 def test_custom_integration(
     body: CustomIntegrationTestRequest,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_store_writer),
 ):
     return ok(integrations_service.test_custom_configuration(db, body).model_dump(mode="json"))
 
@@ -67,7 +76,7 @@ def update_custom_integration(
     provider: str,
     body: CustomIntegrationUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_store_writer),
 ):
     return ok(
         integrations_service.update_custom_integration(db, provider, body).model_dump(mode="json")
@@ -78,14 +87,19 @@ def update_custom_integration(
 def delete_custom_integration(
     provider: str,
     db: Session = Depends(get_db),
-    admin: User = Depends(require_admin),
+    admin: User = Depends(require_store_writer),
 ):
     integrations_service.delete_custom_integration(db, provider)
     return ok({"deleted": True})
 
 
 @router.get("/{provider}")
-def get_integration(provider: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_integration(
+    provider: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    context: TenantContext = Depends(get_request_store_context),
+):
     return ok(integrations_service.get_integration(db, provider).model_dump(mode="json"))
 
 
@@ -93,12 +107,16 @@ def get_integration(provider: str, db: Session = Depends(get_db), user: User = D
 # GA4 OAuth reporting integration
 # --------------------------------------------------------------------------- #
 @router.get("/ga4/status")
-def ga4_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def ga4_status(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    context: TenantContext = Depends(get_request_store_context),
+):
     return ok(ga4_service.get_status(db).model_dump(mode="json"))
 
 
 @router.post("/ga4/oauth/start", dependencies=[_admin_rate_limit])
-def ga4_oauth_start(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def ga4_oauth_start(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok({"authorize_url": ga4_service.start_oauth(db, admin)})
 
 
@@ -123,22 +141,22 @@ def ga4_oauth_callback(
 
 
 @router.get("/ga4/properties")
-def ga4_properties(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def ga4_properties(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok([p.model_dump(mode="json") for p in ga4_service.list_properties(db)])
 
 
 @router.put("/ga4/property", dependencies=[_admin_rate_limit])
 def ga4_select_property(
-    body: GA4SelectPropertyRequest, db: Session = Depends(get_db), admin: User = Depends(require_admin)
+    body: GA4SelectPropertyRequest, db: Session = Depends(get_db), admin: User = Depends(require_store_writer)
 ):
     return ok(ga4_service.select_property(db, body.account_id, body.property_id).model_dump(mode="json"))
 
 
 @router.post("/ga4/test", dependencies=[_admin_rate_limit])
-def ga4_test(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def ga4_test(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok(ga4_service.test_connection(db).model_dump(mode="json"))
 
 
 @router.post("/ga4/disconnect", dependencies=[_admin_rate_limit])
-def ga4_disconnect(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def ga4_disconnect(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok(ga4_service.disconnect(db).model_dump(mode="json"))

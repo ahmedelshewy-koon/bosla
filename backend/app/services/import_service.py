@@ -22,8 +22,10 @@ from app.core.constants import (
     DEFAULT_STATUS_MAP,
     DuplicateAction,
     ImportStatus,
+    ImportSourceType,
     OrderStatus,
 )
+from app.core.store_scope import current_store_id
 from app.core.exceptions import (
     DuplicateImportError,
     NotFoundError,
@@ -128,11 +130,13 @@ def save_upload(db: Session, file: UploadFile, user_id: int | None) -> tuple[Imp
 
     file_hash_value = fingerprint.file_hash(str(dest))
     imp = Import(
+        store_id=current_store_id(),
         original_filename=file.filename or stored,
         stored_filename=stored,
         file_hash=file_hash_value,
         file_size=size,
         file_type=ext,
+        source_type=ImportSourceType.MANUAL_UPLOAD.value,
         status=ImportStatus.UPLOADED.value,
         created_by=user_id,
     )
@@ -229,7 +233,15 @@ def _run(db: Session, imp: Import) -> ProcessingResult:
     parsed = excel_parser.parse_sheet(str(path), imp.original_filename, imp.sheet_name, imp.header_row)
     total_setting = (imp.settings_json or {}).get("total_calculation", "auto")
     status_map = _load_status_map(db)
-    return run_pipeline(parsed, imp.mapping_json, status_map, total_setting, imp.original_filename)
+    return run_pipeline(
+        parsed,
+        imp.mapping_json,
+        status_map,
+        total_setting,
+        imp.original_filename,
+        store_id=imp.store_id,
+        source_type=imp.source_type,
+    )
 
 
 def validate_import(db: Session, import_id: int) -> dict:
@@ -364,9 +376,12 @@ def confirm_import(
 
 def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
     """Bulk-persist source rows, customers, orders/items and issues."""
+    if result.store_id != imp.store_id:
+        raise RuntimeError("processing result store does not match its import")
     # 1. Source rows (index-aligned with result.rows).
     source_rows = [
         SourceRow(
+            store_id=imp.store_id,
             import_id=imp.id,
             sheet_name=cr.sheet_name,
             excel_row_number=cr.excel_row_number,
@@ -379,20 +394,56 @@ def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
     index_to_source_id = {cr.index: sr.id for cr, sr in zip(result.rows, source_rows)}
 
     # 2. Customers.
-    db.add_all([
-        Customer(
-            import_id=imp.id, customer_key=c.customer_key, customer_id=c.customer_id,
-            display_name=c.display_name, user_name=c.user_name, customer_name=c.customer_name,
-            mobile_original=c.mobile_original, mobile_normalized=c.mobile_normalized,
-            first_purchase_at=c.first_purchase_at, last_purchase_at=c.last_purchase_at,
+    for customer in result.customers:
+        existing = db.execute(
+            select(Customer).where(
+                Customer.store_id == imp.store_id,
+                Customer.customer_key == customer.customer_key,
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            db.add(
+                Customer(
+                    store_id=imp.store_id,
+                    import_id=imp.id,
+                    customer_key=customer.customer_key,
+                    customer_id=customer.customer_id,
+                    display_name=customer.display_name,
+                    user_name=customer.user_name,
+                    customer_name=customer.customer_name,
+                    mobile_original=customer.mobile_original,
+                    mobile_normalized=customer.mobile_normalized,
+                    first_purchase_at=customer.first_purchase_at,
+                    last_purchase_at=customer.last_purchase_at,
+                )
+            )
+            continue
+        existing.customer_id = existing.customer_id or customer.customer_id
+        existing.display_name = existing.display_name or customer.display_name
+        existing.user_name = existing.user_name or customer.user_name
+        existing.customer_name = existing.customer_name or customer.customer_name
+        existing.mobile_original = (
+            existing.mobile_original or customer.mobile_original
         )
-        for c in result.customers
-    ])
+        existing.mobile_normalized = (
+            existing.mobile_normalized or customer.mobile_normalized
+        )
+        if customer.first_purchase_at and (
+            existing.first_purchase_at is None
+            or customer.first_purchase_at < existing.first_purchase_at
+        ):
+            existing.first_purchase_at = customer.first_purchase_at
+        if customer.last_purchase_at and (
+            existing.last_purchase_at is None
+            or customer.last_purchase_at > existing.last_purchase_at
+        ):
+            existing.last_purchase_at = customer.last_purchase_at
 
     # 3. Orders + items.
     index_to_order_id: dict[int, int] = {}
     for agg in result.orders:
         order = Order(
+            store_id=imp.store_id,
             import_id=imp.id,
             order_number=agg.order_number,
             reference_number=agg.reference_number,
@@ -421,6 +472,7 @@ def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
         )
         order.items = [
             OrderItem(
+                store_id=imp.store_id,
                 import_id=imp.id,
                 source_row_id=index_to_source_id.get(item.source_row_index),
                 product_id=item.product_id, product_name=item.product_name,
@@ -439,6 +491,7 @@ def _persist(db: Session, imp: Import, result: ProcessingResult) -> None:
     # 4. Data-quality issues (link to source row + order by index).
     db.add_all([
         DataQualityIssue(
+            store_id=imp.store_id,
             import_id=imp.id,
             source_row_id=index_to_source_id.get(issue.source_row_index),
             order_id=index_to_order_id.get(issue.source_row_index),

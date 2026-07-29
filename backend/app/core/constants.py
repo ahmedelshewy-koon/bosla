@@ -217,6 +217,11 @@ class ImportStatus(str, Enum):
     REPLACED = "REPLACED"
 
 
+class ImportSourceType(str, Enum):
+    MANUAL_UPLOAD = "MANUAL_UPLOAD"
+    API_SYNC = "API_SYNC"
+
+
 class DuplicateAction(str, Enum):
     CANCEL = "cancel"
     REPLACE = "replace"

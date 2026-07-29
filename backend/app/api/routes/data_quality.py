@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_analyst
+from app.api.deps import get_current_user, require_store_writer
 from app.core.exceptions import NotFoundError
 from app.database.session import get_db
 from app.models.data_quality import DataQualityIssue
@@ -42,7 +42,7 @@ def issues(
 
 @router.patch("/issues/{issue_id}")
 def update_issue(issue_id: int, body: IssueUpdateRequest,
-                 db: Session = Depends(get_db), user: User = Depends(require_analyst)):
+                 db: Session = Depends(get_db), user: User = Depends(require_store_writer)):
     issue = db.get(DataQualityIssue, issue_id)
     if not issue:
         raise NotFoundError("لم يتم العثور على المشكلة.", "Issue not found.")
