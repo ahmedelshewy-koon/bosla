@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_SITE_ANALYTICS_PER_MINUTE: int = 30
     GA4_REPORT_CACHE_TTL_SECONDS: int = 300
     GA4_REALTIME_CACHE_TTL_SECONDS: int = 15
+    # Phase 4 keeps every external connector unavailable by default.
+    EXTERNAL_CONNECTORS_ENABLED: bool = False
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

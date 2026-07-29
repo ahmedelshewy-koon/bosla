@@ -8,8 +8,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.constants import UserRole
+from app.utils.country import country_by_code
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_PLATFORMS = {"ish7an", "salla", "zid", "shopify", "woocommerce", "custom"}
 
 
 def _normalize_slug(value: str) -> str:
@@ -72,11 +74,29 @@ class StoreCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     slug: str = Field(min_length=1, max_length=100)
     domain: str | None = Field(default=None, max_length=253)
+    platform: str = "custom"
+    country: str = "SA"
     timezone: str = Field(min_length=1, max_length=64)
     currency: str = Field(min_length=3, max_length=3)
 
     _slug = field_validator("slug")(_normalize_slug)
     _domain = field_validator("domain")(_normalize_domain)
+
+    @field_validator("platform")
+    @classmethod
+    def validate_platform(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in _PLATFORMS:
+            raise ValueError("unsupported store platform")
+        return value
+
+    @field_validator("country")
+    @classmethod
+    def validate_country(cls, value: str) -> str:
+        value = value.strip().upper()
+        if country_by_code(value).code == "XX":
+            raise ValueError("country must be a supported ISO 3166-1 alpha-2 code")
+        return value
 
     @field_validator("timezone")
     @classmethod
@@ -100,12 +120,34 @@ class StoreUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     slug: str | None = Field(default=None, min_length=1, max_length=100)
     domain: str | None = Field(default=None, max_length=253)
+    platform: str | None = None
+    country: str | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     is_active: bool | None = None
 
     _slug = field_validator("slug")(_normalize_slug)
     _domain = field_validator("domain")(_normalize_domain)
+
+    @field_validator("platform")
+    @classmethod
+    def validate_platform(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if value not in _PLATFORMS:
+            raise ValueError("unsupported store platform")
+        return value
+
+    @field_validator("country")
+    @classmethod
+    def validate_country(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().upper()
+        if country_by_code(value).code == "XX":
+            raise ValueError("country must be a supported ISO 3166-1 alpha-2 code")
+        return value
 
     @field_validator("timezone")
     @classmethod
@@ -134,6 +176,8 @@ class StoreResponse(BaseModel):
     name: str
     slug: str
     domain: str | None
+    platform: str
+    country: str
     timezone: str
     currency: str
     is_active: bool
@@ -141,6 +185,15 @@ class StoreResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class StoreSummaryResponse(StoreResponse):
+    connection_status: str = "not_connected"
+    data_source: str = "MANUAL_UPLOAD"
+    order_count: int = 0
+    customer_count: int = 0
+    last_import_at: datetime | None = None
+    last_import_status: str | None = None
 
 
 class MembershipCreate(BaseModel):

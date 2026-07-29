@@ -21,6 +21,9 @@ def legacy_endpoint_store_context(request, monkeypatch):
     monkeypatch.setattr(settings, "GA4_TOKEN_ENCRYPTION_KEY", "test-only-ga4-key")
     monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "test-client-id")
     monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "test-client-secret")
+    # Legacy connector tests explicitly exercise the implementation. Production
+    # and normal development retain the secure default (disabled).
+    monkeypatch.setattr(settings, "EXTERNAL_CONNECTORS_ENABLED", True)
     if request.node.get_closest_marker("phase2_store_context"):
         yield
         return

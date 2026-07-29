@@ -23,7 +23,7 @@ from app.api.deps import (
     require_store_writer,
 )
 from app.core.config import settings
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, ForbiddenError
 from app.core.rate_limit import ip_rate_limit, user_rate_limit
 from app.database.session import get_db
 from app.models.user import User
@@ -42,6 +42,14 @@ _admin_rate_limit = Depends(user_rate_limit("admin_actions", "RATE_LIMIT_ADMIN_A
 _oauth_callback_rate_limit = Depends(ip_rate_limit("ga4_oauth_callback", "RATE_LIMIT_LOGIN_PER_MINUTE"))
 
 
+def require_external_connectors_enabled() -> None:
+    if not settings.EXTERNAL_CONNECTORS_ENABLED:
+        raise ForbiddenError(
+            "الربط الخارجي سيكون متاحًا لاحقًا.",
+            "External connections will be available later.",
+        )
+
+
 @router.get("")
 def list_integrations(
     db: Session = Depends(get_db),
@@ -51,7 +59,7 @@ def list_integrations(
     return ok([row.model_dump(mode="json") for row in integrations_service.list_integrations(db)])
 
 
-@router.post("/custom", dependencies=[_admin_rate_limit])
+@router.post("/custom", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def create_custom_integration(
     body: CustomIntegrationCreate,
     db: Session = Depends(get_db),
@@ -62,7 +70,7 @@ def create_custom_integration(
     )
 
 
-@router.post("/custom/test", dependencies=[_admin_rate_limit])
+@router.post("/custom/test", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def test_custom_integration(
     body: CustomIntegrationTestRequest,
     db: Session = Depends(get_db),
@@ -71,7 +79,7 @@ def test_custom_integration(
     return ok(integrations_service.test_custom_configuration(db, body).model_dump(mode="json"))
 
 
-@router.patch("/custom/{provider}", dependencies=[_admin_rate_limit])
+@router.patch("/custom/{provider}", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def update_custom_integration(
     provider: str,
     body: CustomIntegrationUpdate,
@@ -83,7 +91,7 @@ def update_custom_integration(
     )
 
 
-@router.delete("/custom/{provider}", dependencies=[_admin_rate_limit])
+@router.delete("/custom/{provider}", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def delete_custom_integration(
     provider: str,
     db: Session = Depends(get_db),
@@ -115,12 +123,12 @@ def ga4_status(
     return ok(ga4_service.get_status(db).model_dump(mode="json"))
 
 
-@router.post("/ga4/oauth/start", dependencies=[_admin_rate_limit])
+@router.post("/ga4/oauth/start", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def ga4_oauth_start(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok({"authorize_url": ga4_service.start_oauth(db, admin)})
 
 
-@router.get("/ga4/oauth/callback", dependencies=[_oauth_callback_rate_limit])
+@router.get("/ga4/oauth/callback", dependencies=[_oauth_callback_rate_limit, Depends(require_external_connectors_enabled)])
 def ga4_oauth_callback(
     code: str | None = Query(None),
     state: str | None = Query(None),
@@ -140,12 +148,12 @@ def ga4_oauth_callback(
     return RedirectResponse(f"{target}?ga4=connected")
 
 
-@router.get("/ga4/properties")
+@router.get("/ga4/properties", dependencies=[Depends(require_external_connectors_enabled)])
 def ga4_properties(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok([p.model_dump(mode="json") for p in ga4_service.list_properties(db)])
 
 
-@router.put("/ga4/property", dependencies=[_admin_rate_limit])
+@router.put("/ga4/property", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def ga4_select_property(
     body: GA4SelectPropertyRequest, db: Session = Depends(get_db), admin: User = Depends(require_store_writer)
 ):
@@ -156,11 +164,11 @@ def ga4_select_property(
     )
 
 
-@router.post("/ga4/test", dependencies=[_admin_rate_limit])
+@router.post("/ga4/test", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def ga4_test(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok(ga4_service.test_connection(db, admin.id).model_dump(mode="json"))
 
 
-@router.post("/ga4/disconnect", dependencies=[_admin_rate_limit])
+@router.post("/ga4/disconnect", dependencies=[_admin_rate_limit, Depends(require_external_connectors_enabled)])
 def ga4_disconnect(db: Session = Depends(get_db), admin: User = Depends(require_store_writer)):
     return ok(ga4_service.disconnect(db, admin.id).model_dump(mode="json"))

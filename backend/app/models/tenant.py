@@ -37,6 +37,7 @@ class Store(Base, TimestampMixin):
     __tablename__ = "stores"
     __table_args__ = (
         UniqueConstraint("organization_id", "slug", name="uq_stores_organization_slug"),
+        UniqueConstraint("organization_id", "domain", name="uq_stores_organization_domain"),
         Index("ix_stores_organization_id", "organization_id"),
         Index("ix_stores_name", "name"),
         Index("ix_stores_slug", "slug"),
@@ -51,6 +52,12 @@ class Store(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), nullable=False)
     domain: Mapped[str | None] = mapped_column(String(253), nullable=True)
+    platform: Mapped[str] = mapped_column(
+        String(32), default="custom", server_default="custom", nullable=False
+    )
+    country: Mapped[str] = mapped_column(
+        String(2), default="SA", server_default="SA", nullable=False
+    )
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

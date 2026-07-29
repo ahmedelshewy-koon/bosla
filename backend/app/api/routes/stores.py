@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,11 @@ from app.api.deps import (
 from app.core.exceptions import NotFoundError, ValidationAppError
 from app.database.session import get_db
 from app.models.tenant import Store
+from app.models.customer import Customer
+from app.models.imports import Import
+from app.models.order import Order
 from app.schemas.common import ok
-from app.schemas.tenants import StoreCreate, StoreResponse, StoreUpdate
+from app.schemas.tenants import StoreCreate, StoreResponse, StoreSummaryResponse, StoreUpdate
 from app.services.tenant_service import audit_tenant_change
 
 router = APIRouter()
@@ -37,12 +40,50 @@ def list_stores(
     context: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ):
-    stores = db.execute(
-        select(Store)
+    last_import = (
+        select(
+            Import.store_id.label("store_id"),
+            func.max(Import.created_at).label("last_import_at"),
+        )
+        .where(Import.deleted_at.is_(None))
+        .group_by(Import.store_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            Store,
+            func.count(func.distinct(Order.id)).label("order_count"),
+            func.count(func.distinct(Customer.id)).label("customer_count"),
+            last_import.c.last_import_at,
+            func.max(
+                case(
+                    (Import.created_at == last_import.c.last_import_at, Import.status),
+                    else_=None,
+                )
+            ).label("last_import_status"),
+        )
+        .outerjoin(Order, Order.store_id == Store.id)
+        .outerjoin(Customer, Customer.store_id == Store.id)
+        .outerjoin(last_import, last_import.c.store_id == Store.id)
+        .outerjoin(
+            Import,
+            (Import.store_id == Store.id)
+            & (Import.created_at == last_import.c.last_import_at),
+        )
         .where(Store.organization_id == context.organization.id)
+        .group_by(Store.id, last_import.c.last_import_at)
         .order_by(Store.name, Store.id)
-    ).scalars().all()
-    return ok([_store_data(store) for store in stores])
+    ).all()
+    return ok([
+        StoreSummaryResponse(
+            **StoreResponse.model_validate(store).model_dump(),
+            order_count=order_count,
+            customer_count=customer_count,
+            last_import_at=last_import_at,
+            last_import_status=last_import_status,
+        ).model_dump(mode="json")
+        for store, order_count, customer_count, last_import_at, last_import_status in rows
+    ])
 
 
 @router.get("/{store_id}")
@@ -63,6 +104,8 @@ def create_store(
         name=body.name.strip(),
         slug=body.slug,
         domain=body.domain,
+        platform=body.platform,
+        country=body.country,
         timezone=body.timezone,
         currency=body.currency,
         is_active=True,
@@ -113,6 +156,19 @@ def update_store(
             setattr(store, field, value)
     if not changes:
         return ok(_store_data(store))
+    if changes.get("is_active", {}).get("to") is False:
+        other_active_count = db.scalar(
+            select(func.count(Store.id)).where(
+                Store.organization_id == context.organization.id,
+                Store.id != store.id,
+                Store.is_active.is_(True),
+            )
+        )
+        if other_active_count == 0:
+            raise ValidationAppError(
+                "لا يمكن تعطيل آخر متجر نشط داخل المنظمة.",
+                "The last active store in an organization cannot be deactivated.",
+            )
     action = "stores.update"
     if "is_active" in changes:
         action = "stores.activate" if store.is_active else "stores.deactivate"
@@ -130,7 +186,7 @@ def update_store(
         db.rollback()
         raise ValidationAppError(
             "معرّف المتجر مستخدم داخل هذه المنظمة.",
-            "Store slug is already in use in this organization.",
+            "Store slug or domain is already in use in this organization.",
         )
     db.refresh(store)
     return ok(_store_data(store))
