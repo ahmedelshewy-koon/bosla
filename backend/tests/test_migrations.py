@@ -73,6 +73,32 @@ def test_upgrade_from_previous_revision_keeps_data(db_url):
     assert "product_suggestion_actions" in tables
 
 
+def test_upgrade_from_0015_to_head_keeps_user(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0015_two_role_permissions")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'admin@example.com', 'x', 'admin', 1)"
+            )
+        )
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert {
+            "organizations",
+            "stores",
+            "organization_memberships",
+        } <= set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
 def test_no_schema_drift_between_head_and_metadata(db_url):
     command.upgrade(_alembic_config(db_url), "head")
 

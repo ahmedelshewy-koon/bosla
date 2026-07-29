@@ -15,6 +15,7 @@ from app.core.request_security import client_ip, enforce_browser_origin
 from app.core.security import create_token, verify_password
 from app.database.session import get_db
 from app.models.user import User
+from app.models.tenant import Organization, OrganizationMembership, Store
 from app.schemas.auth import LoginRequest, UserOut
 from app.schemas.common import ok
 from app.services import auth_service
@@ -122,5 +123,70 @@ def logout_all(response: Response, db: Session = Depends(get_db),
 
 
 @router.get("/me")
-def me(user: User = Depends(get_current_user)):
-    return ok(UserOut.model_validate(user).model_dump())
+def me(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Backward-compatible user payload enriched with active tenant access."""
+    rows = db.execute(
+        select(Organization, OrganizationMembership)
+        .join(
+            OrganizationMembership,
+            OrganizationMembership.organization_id == Organization.id,
+        )
+        .where(
+            OrganizationMembership.user_id == user.id,
+            OrganizationMembership.is_active.is_(True),
+            Organization.is_active.is_(True),
+        )
+        .order_by(
+            OrganizationMembership.created_at,
+            OrganizationMembership.id,
+        )
+    ).all()
+    organizations: list[dict] = []
+    default_store_id: int | None = None
+    for organization, membership in rows:
+        stores = db.execute(
+            select(Store)
+            .where(
+                Store.organization_id == organization.id,
+                Store.is_active.is_(True),
+            )
+            .order_by(Store.created_at, Store.id)
+        ).scalars().all()
+        store_rows = [
+            {
+                "id": store.id,
+                "name": store.name,
+                "slug": store.slug,
+                "domain": store.domain,
+                "timezone": store.timezone,
+                "currency": store.currency,
+                "is_active": store.is_active,
+            }
+            for store in stores
+        ]
+        if default_store_id is None and stores:
+            default_store_id = stores[0].id
+        organizations.append(
+            {
+                "id": organization.id,
+                "name": organization.name,
+                "slug": organization.slug,
+                "is_active": organization.is_active,
+                "membership_role": membership.role,
+                "stores": store_rows,
+            }
+        )
+    data = UserOut.model_validate(user).model_dump()
+    data.update(
+        {
+            "organizations": organizations,
+            "default_organization_id": (
+                organizations[0]["id"] if organizations else None
+            ),
+            "default_store_id": default_store_id,
+        }
+    )
+    return ok(data)

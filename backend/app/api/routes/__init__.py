@@ -11,6 +11,8 @@ from app.api.routes import (
     imports,
     integrations,
     jobs,
+    memberships,
+    organizations,
     orders,
     payments,
     products,
@@ -18,6 +20,7 @@ from app.api.routes import (
     shifts,
     site_analytics,
     suggestions,
+    stores,
     users,
     vendors,
 )
@@ -40,3 +43,14 @@ api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
 api_router.include_router(integrations.router, prefix="/integrations", tags=["integrations"])
 api_router.include_router(site_analytics.router, prefix="/site-analytics", tags=["site-analytics"])
+api_router.include_router(organizations.router, prefix="/organizations", tags=["organizations"])
+api_router.include_router(
+    stores.router,
+    prefix="/organizations/{organization_id}/stores",
+    tags=["stores"],
+)
+api_router.include_router(
+    memberships.router,
+    prefix="/organizations/{organization_id}/memberships",
+    tags=["memberships"],
+)

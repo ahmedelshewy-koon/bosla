@@ -89,6 +89,57 @@ def test_upgrade_from_0001_preserves_data(engine):
     assert "country_code" in cols
 
 
+def test_tenant_foundation_upgrade_from_0015_and_constraints(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0015_two_role_permissions")
+    with engine.begin() as conn:
+        user_id = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'tenant-pg@example.com', 'x', 'admin', true) "
+                "RETURNING id"
+            )
+        ).scalar_one()
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations "
+                "(name, slug, is_active) VALUES ('Org', 'org', true) RETURNING id"
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Store', 'main', 'Africa/Cairo', 'EGP', true)"
+            ),
+            {"organization_id": organization_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO organization_memberships "
+                "(organization_id, user_id, role, is_active) "
+                "VALUES (:organization_id, :user_id, 'admin', true)"
+            ),
+            {"organization_id": organization_id, "user_id": user_id},
+        )
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert conn.execute(
+            text("SELECT COUNT(*) FROM organizations")
+        ).scalar_one() == 1
+        assert conn.execute(text("SELECT COUNT(*) FROM stores")).scalar_one() == 1
+        assert conn.execute(
+            text("SELECT COUNT(*) FROM organization_memberships")
+        ).scalar_one() == 1
+    command.downgrade(cfg, "0015_two_role_permissions")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert "organizations" not in inspect(conn).get_table_names()
+    command.upgrade(cfg, "head")
+
+
 def test_no_schema_drift_on_postgres(engine):
     command.upgrade(_alembic_cfg(PG_URL), "head")
     with engine.connect() as conn:
