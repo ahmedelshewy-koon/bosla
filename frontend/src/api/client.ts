@@ -104,8 +104,8 @@ export async function postBlob(url: string, params?: Record<string, unknown>): P
   return response.data as Blob;
 }
 
-/** GET that returns a binary blob (for completed background-job downloads). */
-export async function getBlob(url: string): Promise<Blob> {
-  const response = await api.get(url, { responseType: 'blob' });
+/** GET that returns a binary blob (for completed background-job downloads / filtered report exports). */
+export async function getBlob(url: string, params?: Record<string, unknown>): Promise<Blob> {
+  const response = await api.get(url, { params, responseType: 'blob' });
   return response.data as Blob;
 }

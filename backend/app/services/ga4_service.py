@@ -25,15 +25,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import encryption
+from app.core.audit_taxonomy import AuditResult
 from app.core.config import settings
 from app.core.exceptions import ValidationAppError
-from app.models.audit_log import AuditLog
 from app.models.integration import Integration
 from app.models.oauth_state import OAuthState
 from app.core.store_scope import store_scope
 from app.models.user import User
 from app.schemas.ga4 import GA4PropertyOption, GA4StatusOut, GA4TestResult
 from app.services import google_oauth_client
+from app.services.audit_service import AuditService
 from app.services.google_oauth_client import GoogleApiError
 
 _STATE_TTL = timedelta(minutes=10)
@@ -103,16 +104,13 @@ def _audit(
     entity_id: int | None,
     store_id: int,
     metadata: dict | None = None,
+    result: AuditResult = AuditResult.SUCCESS,
 ) -> None:
     safe_metadata = {"store_id": store_id, **(metadata or {})}
-    db.add(
-        AuditLog(
-            user_id=actor_user_id,
-            action=action,
-            entity_type="ga4_integration",
-            entity_id=entity_id,
-            audit_metadata=safe_metadata,
-        )
+    AuditService.record(
+        db, event_type=action, actor_id=actor_user_id, store_id=store_id,
+        entity_type="ga4_integration", entity_id=entity_id, result=result,
+        metadata=safe_metadata,
     )
 
 
@@ -313,7 +311,7 @@ def _complete_callback(
     _audit(
         db,
         actor_user_id=actor_user_id,
-        action="ga4.oauth_connected",
+        action="integration_connected",
         entity_id=row.id,
         store_id=row.store_id,
     )
@@ -411,7 +409,7 @@ def select_property(
     _audit(
         db,
         actor_user_id=actor_user_id,
-        action="ga4.property_selected",
+        action="setting_changed",
         entity_id=row.id,
         store_id=row.store_id,
         metadata={
@@ -450,9 +448,11 @@ def test_connection(
         _audit(
             db,
             actor_user_id=actor_user_id,
-            action="ga4.connection_test_failed",
+            action="integration_tested",
             entity_id=row.id,
             store_id=row.store_id,
+            result=AuditResult.FAILURE,
+            metadata={"status_code": exc.status_code},
         )
         db.commit()
         return GA4TestResult(ok=False, status=row.status, tested_at=now, message_code="connection_failed")
@@ -464,7 +464,7 @@ def test_connection(
     _audit(
         db,
         actor_user_id=actor_user_id,
-        action="ga4.connection_test_succeeded",
+        action="integration_tested",
         entity_id=row.id,
         store_id=row.store_id,
     )
@@ -497,7 +497,7 @@ def disconnect(
     _audit(
         db,
         actor_user_id=actor_user_id,
-        action="ga4.disconnected",
+        action="integration_disconnected",
         entity_id=row.id,
         store_id=row.store_id,
     )

@@ -30,6 +30,7 @@ import { Ga4Card } from '@/components/integrations/Ga4Card';
 import { IntegrationCatalogCard } from '@/components/integrations/IntegrationCatalogCard';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
+import { useSelectedTenant } from '@/stores/tenantContext';
 import type { CustomIntegrationPayload, IntegrationRow } from '@/types';
 
 const CATEGORIES = [
@@ -125,9 +126,14 @@ const PROVIDERS: Record<string, {
 export default function IntegrationsPage() {
   const { t } = useTranslation(['pages', 'common']);
   const queryClient = useQueryClient();
-  const role = useAuthStore((state) => state.user?.role);
+  const user = useAuthStore((state) => state.user);
+  const selection = useSelectedTenant(user);
+  const organization = user?.organizations?.find((o) => o.id === selection?.organizationId);
+  const store = organization?.stores?.find((s) => s.id === selection?.storeId);
   const externalConnectorsEnabled = import.meta.env.VITE_EXTERNAL_CONNECTORS_ENABLED === 'true';
-  const isAdmin = role === 'admin' && externalConnectorsEnabled;
+  const isAdmin = (
+    user?.role === 'admin' || organization?.membership_role === 'admin' || store?.access_role === 'admin'
+  ) && externalConnectorsEnabled;
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -167,6 +173,10 @@ export default function IntegrationsPage() {
 
   const rows = useMemo(() => query.data ?? [], [query.data]);
   const customRows = rows.filter((row) => row.custom);
+  const customByPreset = useMemo(
+    () => new Map(customRows.filter((row) => row.preset).map((row) => [row.preset as string, row])),
+    [customRows],
+  );
   const catalogRows = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
     return rows
@@ -298,6 +308,12 @@ export default function IntegrationsPage() {
                 title={t('pages:integrations.catalogTitle')}
                 subtitle={t('pages:integrations.catalogSubtitle')}
               />
+              {isAdmin && (
+                <button type="button" className="btn-secondary shrink-0" onClick={openBlank}>
+                  <Plus className="h-4 w-4" />
+                  {t('pages:integrations.addCustom')}
+                </button>
+              )}
               <div className="relative w-full lg:w-72">
                 <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <input
@@ -336,6 +352,7 @@ export default function IntegrationsPage() {
                     icon: Braces,
                     accent: 'bg-primary-light text-primary',
                   };
+                  const connectedRow = customByPreset.get(row.provider) ?? null;
                   return (
                     <IntegrationCatalogCard
                       key={row.provider}
@@ -343,7 +360,21 @@ export default function IntegrationsPage() {
                       icon={meta.icon}
                       accent={meta.accent}
                       isAdmin={isAdmin}
+                      connectedRow={connectedRow}
+                      deleting={Boolean(connectedRow) && remove.isPending && remove.variables === connectedRow?.provider}
                       onConfigure={() => openPreset(row)}
+                      onEdit={() => {
+                        if (!connectedRow) return;
+                        setEditing(connectedRow);
+                        setPreset(null);
+                        setModalOpen(true);
+                      }}
+                      onDelete={() => {
+                        if (!connectedRow) return;
+                        if (window.confirm(t('pages:integrations.custom.deleteConfirm', { name: connectedRow.display_name }))) {
+                          remove.mutate(connectedRow.provider);
+                        }
+                      }}
                     />
                   );
                 })}

@@ -61,7 +61,7 @@ export function TenantSettings() {
           <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
             <div className="space-y-2">
               {organizations.data.map((organization) => {
-                const canManage = organization.membership_role === 'admin';
+                const canManage = user?.role === 'admin' || organization.membership_role === 'admin';
                 return (
                   <div
                     key={organization.id}
@@ -129,7 +129,8 @@ function OrganizationCreateForm({ onCreated }: { onCreated: () => void }) {
 function StoreManagement({ organization }: { organization: TenantOrganization }) {
   const { t } = useTranslation('pages');
   const queryClient = useQueryClient();
-  const canManage = organization.membership_role === 'admin';
+  const isGlobalAdmin = useAuthStore((state) => state.user?.role === 'admin');
+  const canManage = isGlobalAdmin || organization.membership_role === 'admin';
   const enabled = organization.is_active;
   const stores = useQuery({
     queryKey: ['tenant-stores', organization.id],
@@ -217,7 +218,8 @@ function StoreCreateForm({ organizationId, onCreated }: { organizationId: number
 function MembershipManagement({ organization, currentUserId }: { organization: TenantOrganization; currentUserId: number }) {
   const { t } = useTranslation('pages');
   const queryClient = useQueryClient();
-  const canManage = organization.membership_role === 'admin' && organization.is_active;
+  const isGlobalAdmin = useAuthStore((state) => state.user?.role === 'admin');
+  const canManage = (isGlobalAdmin || organization.membership_role === 'admin') && organization.is_active;
   const memberships = useQuery({
     queryKey: ['tenant-memberships', organization.id],
     queryFn: () => tenantsApi.memberships(organization.id),

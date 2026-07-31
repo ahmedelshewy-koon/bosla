@@ -74,6 +74,10 @@ class StoreCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     slug: str = Field(min_length=1, max_length=100)
     domain: str | None = Field(default=None, max_length=253)
+    company_name: str | None = Field(default=None, max_length=255)
+    image_url: str | None = Field(default=None, max_length=1024)
+    api_url: str | None = Field(default=None, max_length=1024)
+    member_user_ids: list[int] = Field(default_factory=list)
     platform: str = "custom"
     country: str = "SA"
     timezone: str = Field(min_length=1, max_length=64)
@@ -120,6 +124,9 @@ class StoreUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     slug: str | None = Field(default=None, min_length=1, max_length=100)
     domain: str | None = Field(default=None, max_length=253)
+    company_name: str | None = Field(default=None, max_length=255)
+    image_url: str | None = Field(default=None, max_length=1024)
+    api_url: str | None = Field(default=None, max_length=1024)
     platform: str | None = None
     country: str | None = None
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
@@ -176,6 +183,9 @@ class StoreResponse(BaseModel):
     name: str
     slug: str
     domain: str | None
+    company_name: str | None
+    image_url: str | None
+    api_url: str | None
     platform: str
     country: str
     timezone: str

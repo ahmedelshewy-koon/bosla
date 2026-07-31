@@ -61,7 +61,7 @@ describe('Organization users page', () => {
     renderPage(currentUser('admin'));
     expect(await screen.findByText('Nora')).toBeInTheDocument();
     expect(screen.getByText('Cairo: analyst')).toBeInTheDocument();
-    expect(screen.getByText('not_created')).toBeInTheDocument();
+    expect(screen.getByText('Not created')).toBeInTheDocument();
   });
 
   it('blocks organization viewers', () => {
@@ -72,10 +72,10 @@ describe('Organization users page', () => {
 
   it('collects store grants without asking a manager for a password', async () => {
     renderPage(currentUser('admin'));
-    fireEvent.click(await screen.findByRole('button', { name: /Add user/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Invite user/i }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
     expect(screen.getByText('Store permissions')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'analyst' })).toBeInTheDocument();
+    expect(screen.getAllByRole('option', { name: 'analyst' }).length).toBeGreaterThan(0);
   });
 });

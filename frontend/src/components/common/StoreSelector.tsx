@@ -45,15 +45,23 @@ export function StoreSelector() {
         aria-label={t('storeSelector.label')}
         className="input max-w-52 py-1.5 text-xs"
         value={selection ? `${selection.organizationId}:${selection.storeId}` : ''}
-        onChange={(event) => {
+        onChange={async (event) => {
           const option = options.find((candidate) => candidate.value === event.target.value);
           if (!option) return;
-          void queryClient.cancelQueries();
-          queryClient.clear();
+          // Update the selection FIRST — the axios interceptor reads it
+          // synchronously per-request, so any refetch triggered below must
+          // see the new store, not the one being switched away from.
           select(user.id, {
             organizationId: option.organizationId,
             storeId: option.storeId,
           });
+          await queryClient.cancelQueries();
+          // resetQueries() both wipes cached data immediately (no stale
+          // previous-store data stays readable — see store-selector.test.tsx)
+          // AND refetches active queries, unlike clear() (which empties the
+          // cache but triggers nothing) or invalidateQueries() alone (which
+          // keeps showing the old data while refetching in the background).
+          await queryClient.resetQueries();
         }}
       >
         {options.map((option) => (

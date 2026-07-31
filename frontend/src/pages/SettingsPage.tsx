@@ -8,13 +8,18 @@ import { SectionCard } from '@/components/common/Card';
 import { toast } from '@/components/common/Toast';
 import { TenantSettings } from '@/components/settings/TenantSettings';
 import { useAuthStore } from '@/stores/auth';
+import { useSelectedTenant } from '@/stores/tenantContext';
 
 const STATUSES = ['COMPLETED', 'PENDING', 'PROCESSING', 'FAILED', 'CANCELLED', 'REFUNDED', 'UNKNOWN'];
 
 export default function SettingsPage() {
   const { t } = useTranslation(['pages', 'domain', 'common']);
   const qc = useQueryClient();
-  const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
+  const user = useAuthStore((state) => state.user);
+  const selection = useSelectedTenant(user);
+  const organization = user?.organizations?.find((o) => o.id === selection?.organizationId);
+  const store = organization?.stores?.find((s) => s.id === selection?.storeId);
+  const isAdmin = user?.role === 'admin' || organization?.membership_role === 'admin' || store?.access_role === 'admin';
 
   const general = useQuery({ queryKey: ['settings'], queryFn: () => settingsApi.get() });
   const mappings = useQuery({ queryKey: ['status-mappings'], queryFn: () => settingsApi.statusMappings() });

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core import metrics
+from app.core.audit_taxonomy import AuditEventType, AuditResult
 from app.core.config import settings
 from app.core.exceptions import AuthError
 from app.core.rate_limit import ip_rate_limit, login_rate_limit
@@ -19,6 +20,7 @@ from app.models.tenant import Organization, OrganizationMembership, Store, Store
 from app.schemas.auth import LoginRequest, UserOut
 from app.schemas.common import ok
 from app.services import auth_service
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 _audit_log = logging.getLogger("bosla.auth")
@@ -62,14 +64,26 @@ def login(body: LoginRequest, request: Request, response: Response,
     # One generic message for wrong email OR wrong password OR inactive account
     # so login never reveals whether an address exists.
     if not user or not verify_password(body.password, user.password_hash) or not user.is_active:
-        # Audit the failed attempt by user id when known — never the password.
+        # Audit the failed attempt by user id when known — never the password,
+        # never reveal via response timing/content whether the email exists.
         _audit_log.info("login failed", extra={"extra_fields": {
             "event": "login_failed", "user_id": user.id if user else None}})
+        AuditService.record(
+            db, event_type=AuditEventType.LOGIN_FAILED.value, actor_id=None,
+            target_user_id=user.id if user else None,
+            entity_type="user", entity_id=user.id if user else None,
+            result=AuditResult.FAILURE, request=request,
+        )
+        db.commit()
         metrics.record_login(success=False)
         raise AuthError("البريد الإلكتروني أو كلمة المرور غير صحيحة.", "Invalid credentials.")
 
     _audit_log.info("login ok", extra={"extra_fields": {
         "event": "login_ok", "user_id": user.id}})
+    AuditService.record(
+        db, event_type=AuditEventType.LOGIN_SUCCEEDED.value, actor_id=user.id,
+        entity_type="user", entity_id=user.id, result=AuditResult.SUCCESS, request=request,
+    )
     metrics.record_login(success=True)
     raw_refresh, _ = auth_service.issue_session(
         db, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")

@@ -24,7 +24,7 @@ def test_directory_create_filter_update_and_audit(tenant_client):  # noqa: F811
         "stores": [{"store_id": ids["store_a"], "role": "analyst"}],
     })
     assert created.status_code == 200, created.text
-    assert created.json()["data"]["invite_status"] == "not_created"
+    assert created.json()["data"]["invite_status"] == "pending"
     user_id = created.json()["data"]["id"]
 
     listed = client.get(base, headers=headers, params={"q": "phase5", "store_id": ids["store_a"]})
@@ -32,7 +32,7 @@ def test_directory_create_filter_update_and_audit(tenant_client):  # noqa: F811
     item = listed.json()["data"]["items"][0]
     assert item["email"] == "phase5@example.com"
     assert item["stores"][0]["role"] == "analyst"
-    assert item["invite_status"] == "not_created"
+    assert item["invite_status"] == "pending"
 
     updated = client.put(f"{base}/{user_id}", headers=headers, json={
         "organization_role": "viewer", "is_active": True,

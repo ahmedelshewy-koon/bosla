@@ -70,7 +70,18 @@ export const useTenantContextStore = create<TenantContextState>()((set, get) => 
     }),
 }));
 
+/** Non-reactive snapshot read — safe outside React render (e.g. the axios
+ * request interceptor), but does NOT trigger a re-render when the selection
+ * changes elsewhere. Inside a component body, use `useSelectedTenant`. */
 export function selectedTenantFor(user: User | null): TenantSelection | null {
   if (!user) return null;
   return useTenantContextStore.getState().ensureDefault(user);
+}
+
+/** Reactive selection read for use inside component render bodies — the
+ * component re-renders whenever the selection changes (e.g. via the store
+ * selector), unlike `selectedTenantFor`. The initial default is expected to
+ * already be set by `login`/`restore`/`refresh` in the auth store. */
+export function useSelectedTenant(user: User | null): TenantSelection | null {
+  return useTenantContextStore((state) => (user ? state.selectionsByUser[user.id] : undefined)) ?? null;
 }

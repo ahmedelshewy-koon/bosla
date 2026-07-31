@@ -24,7 +24,9 @@
     "reports": "التقارير",
     "users": "المستخدمون",
     "settings": "الإعدادات",
-    "integrations": "التكاملات"
+    "integrations": "التكاملات",
+    "auditTrail": "سجل التدقيق",
+    "securityAlerts": "التنبيهات الأمنية"
   },
   "actions": {
     "filters": "الفلاتر",

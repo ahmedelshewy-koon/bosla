@@ -10,14 +10,15 @@ from fastapi import Depends, Header
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit_taxonomy import AuditEventType, AuditResult
 from app.core.constants import UserRole
 from app.core.exceptions import AuthError, ForbiddenError
 from app.core.security import decode_token
 from app.database.session import get_db
 from app.models.user import User
-from app.models.audit_log import AuditLog
 from app.core.store_scope import reset_store_id, set_store_id
 from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
+from app.services.audit_service import AuditService
 
 
 def get_current_user(
@@ -80,14 +81,36 @@ def _tenant_not_found() -> None:
 
 def _audit_global_store_access(db: Session, user: User, store: Store) -> None:
     if user.role == UserRole.ADMIN.value:
-        db.add(AuditLog(
-            user_id=user.id,
-            action="admin_store_access",
-            entity_type="store",
-            entity_id=store.id,
-            audit_metadata={"organization_id": store.organization_id},
-        ))
+        AuditService.record(
+            db, event_type=AuditEventType.ADMIN_STORE_ACCESS.value, actor_id=user.id,
+            organization_id=store.organization_id, store_id=store.id,
+            entity_type="store", entity_id=store.id, result=AuditResult.SUCCESS,
+        )
         db.commit()
+
+
+def _audit_permission_denied(
+    db: Session, user: User, *, organization_id: int | None = None, store_id: int | None = None,
+    reason: str,
+) -> None:
+    AuditService.record(
+        db, event_type=AuditEventType.PERMISSION_DENIED.value, actor_id=user.id,
+        organization_id=organization_id, store_id=store_id,
+        entity_type="permission", result=AuditResult.BLOCKED, metadata={"reason": reason},
+    )
+    db.commit()
+
+
+def _audit_cross_scope_blocked(
+    db: Session, user: User, *, organization_id: int | None = None, store_id: int | None = None,
+    reason: str,
+) -> None:
+    AuditService.record(
+        db, event_type=AuditEventType.CROSS_SCOPE_ACCESS_BLOCKED.value, actor_id=user.id,
+        organization_id=organization_id, store_id=store_id,
+        entity_type="tenant_scope", result=AuditResult.BLOCKED, metadata={"reason": reason},
+    )
+    db.commit()
 
 
 def get_tenant_context(
@@ -137,10 +160,15 @@ def get_tenant_management_context(
 
 def require_tenant_admin(
     context: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
 ) -> TenantContext:
     if context.user.role != UserRole.ADMIN.value and (
         context.membership is None or context.membership.role != UserRole.ADMIN.value
     ):
+        _audit_permission_denied(
+            db, context.user, organization_id=context.organization.id,
+            reason="organization_admin_required",
+        )
         raise ForbiddenError(
             "لا تملك صلاحية إدارة هذه المنظمة.",
             "Tenant administrator permission is required.",
@@ -188,6 +216,10 @@ def get_store_tenant_context(
         if permission is None and (
             context.membership is None or context.membership.role != UserRole.ADMIN.value
         ):
+            _audit_cross_scope_blocked(
+                db, context.user, organization_id=organization_id, store_id=store_id,
+                reason="store_not_granted",
+            )
             _tenant_not_found()
     return TenantContext(
         organization=context.organization,
@@ -225,6 +257,10 @@ def require_store_tenant_admin(
     if context.user.role != UserRole.ADMIN.value and (
         context.membership is None or context.membership.role != UserRole.ADMIN.value
     ) and store_role != UserRole.ADMIN.value:
+        _audit_permission_denied(
+            db, context.user, organization_id=context.organization.id, store_id=context.store.id,
+            reason="store_admin_required",
+        )
         raise ForbiddenError(
             "لا تملك صلاحية إدارة هذا المتجر.",
             "Tenant administrator permission is required.",
@@ -321,6 +357,13 @@ async def get_request_store_context(
             )
         ).first()
     if row is None:
+        if x_organization_id is not None:
+            # An explicit header selection outside the user's granted access —
+            # distinct from the "no store selected yet" empty state above.
+            _audit_cross_scope_blocked(
+                db, user, organization_id=x_organization_id, store_id=x_store_id,
+                reason="header_scope_not_granted",
+            )
         _tenant_not_found()
     organization, membership, store = row
     _audit_global_store_access(db, user, store)
@@ -353,6 +396,10 @@ def require_store_writer(
         )
     ).scalar_one_or_none()
     if permission not in (UserRole.ADMIN.value, UserRole.ANALYST.value):
+        _audit_permission_denied(
+            db, context.user, organization_id=context.organization.id, store_id=context.store.id,
+            reason="store_write_required",
+        )
         raise ForbiddenError(
             "لا تملك صلاحية تعديل بيانات هذا المتجر.",
             "Tenant administrator permission is required for this operation.",
@@ -374,6 +421,10 @@ def require_store_admin(
         StoreMembership.is_active.is_(True),
     )).scalar_one_or_none()
     if role != UserRole.ADMIN.value:
+        _audit_permission_denied(
+            db, context.user, organization_id=context.organization.id, store_id=context.store.id,
+            reason="store_admin_required",
+        )
         raise ForbiddenError("تحتاج إلى صلاحية مدير المتجر.", "Store administrator permission is required.")
     return context.user
 
@@ -392,5 +443,9 @@ def require_store_exporter(
         StoreMembership.is_active.is_(True),
     )).scalar_one_or_none()
     if role not in (UserRole.ADMIN.value, UserRole.ANALYST.value):
+        _audit_permission_denied(
+            db, context.user, organization_id=context.organization.id, store_id=context.store.id,
+            reason="store_export_required",
+        )
         raise ForbiddenError("لا تملك صلاحية التصدير.", "Export permission is required.")
     return context.user

@@ -102,6 +102,7 @@ def create_organization(
             entity_type="organization",
             entity_id=organization.id,
             changes={"name": organization.name, "slug": organization.slug},
+            organization_id=organization.id,
         )
         db.commit()
     except IntegrityError:
@@ -147,6 +148,7 @@ def update_organization(
         entity_type="organization",
         entity_id=organization.id,
         changes=changes,
+        organization_id=organization.id,
     )
     try:
         db.commit()

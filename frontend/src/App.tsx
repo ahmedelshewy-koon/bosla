@@ -3,10 +3,13 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AppLayout } from '@/layouts/AppLayout';
 import { RequireAuth } from '@/routes/RequireAuth';
+import { RequireOrganizationAdmin } from '@/routes/RequireOrganizationAdmin';
 import { RequireRole } from '@/routes/RequireRole';
+import { RequireStoreAdmin } from '@/routes/RequireStoreAdmin';
 import { PageSkeleton } from '@/components/common/States';
 
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const ActivateAccountPage = lazy(() => import('@/pages/ActivateAccountPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const UploadPage = lazy(() => import('@/pages/UploadPage'));
 const OrdersPage = lazy(() => import('@/pages/OrdersPage'));
@@ -17,6 +20,8 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const UsersPage = lazy(() => import('@/pages/UsersPage'));
 const IntegrationsPage = lazy(() => import('@/pages/IntegrationsPage'));
 const MyStoresPage = lazy(() => import('@/pages/MyStoresPage'));
+const AuditTrailPage = lazy(() => import('@/pages/AuditTrailPage'));
+const SecurityAlertsPage = lazy(() => import('@/pages/SecurityAlertsPage'));
 
 /** Redirect a legacy top-level route to its analytics tab, preserving any query string. */
 function LegacyTabRedirect({ tab }: { tab: string }) {
@@ -29,6 +34,9 @@ export default function App() {
     <Suspense fallback={<PageSkeleton />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/activate-account/:token" element={<ActivateAccountPage />} />
+        <Route path="/invitations/:token" element={<ActivateAccountPage />} />
+
         <Route
           element={
             <RequireAuth>
@@ -38,7 +46,7 @@ export default function App() {
         >
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/stores" element={<MyStoresPage />} />
+          <Route path="/stores" element={<RequireOrganizationAdmin><MyStoresPage /></RequireOrganizationAdmin>} />
           <Route
             path="/upload"
             element={
@@ -67,11 +75,15 @@ export default function App() {
           <Route path="/reports" element={<ReportsPage />} />
           <Route
             path="/settings/users"
-            element={<UsersPage />}
+            element={<RequireOrganizationAdmin><UsersPage /></RequireOrganizationAdmin>}
           />
           <Route path="/users" element={<Navigate to="/settings/users" replace />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/settings/integrations" element={<IntegrationsPage />} />
+          <Route path="/settings" element={<RequireStoreAdmin><SettingsPage /></RequireStoreAdmin>} />
+          <Route path="/settings/integrations" element={<RequireStoreAdmin><IntegrationsPage /></RequireStoreAdmin>} />
+          <Route path="/settings/audit-trail" element={<RequireOrganizationAdmin><AuditTrailPage /></RequireOrganizationAdmin>} />
+          <Route path="/settings/security-alerts" element={<RequireOrganizationAdmin><SecurityAlertsPage /></RequireOrganizationAdmin>} />
+          {/* Legacy path some early links may still use. */}
+          <Route path="/audit-trail" element={<Navigate to="/settings/audit-trail" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

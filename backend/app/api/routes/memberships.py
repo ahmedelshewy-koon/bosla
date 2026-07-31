@@ -89,6 +89,7 @@ def add_membership(
                 "role": membership.role,
                 "is_active": membership.is_active,
             },
+            organization_id=context.organization.id,
         )
         db.commit()
     except IntegrityError:
@@ -177,6 +178,7 @@ def update_membership(
         entity_type="organization_membership",
         entity_id=membership.id,
         changes=changes,
+        organization_id=context.organization.id,
     )
     db.commit()
     db.refresh(membership)

@@ -22,11 +22,12 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core import metrics
+from app.core.audit_taxonomy import AuditEventType, AuditResult
 from app.core.config import settings
 from app.core.exceptions import AuthError
-from app.models.audit_log import AuditLog
 from app.models.refresh_session import RefreshSession
 from app.models.user import User
+from app.services.audit_service import AuditService
 
 _INVALID = (
     "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجددًا.",
@@ -42,10 +43,15 @@ def hash_token(raw: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), raw.encode(), hashlib.sha256).hexdigest()
 
 
-def _audit(db: Session, user_id: int | None, action: str, meta: dict | None = None) -> None:
+def _audit(
+    db: Session, user_id: int | None, event_type: str,
+    meta: dict | None = None, *, result: AuditResult = AuditResult.SUCCESS,
+) -> None:
     # Never put token material in the audit trail — ids and context only.
-    db.add(AuditLog(user_id=user_id, action=action, entity_type="auth",
-                    entity_id=user_id, audit_metadata=meta or {}))
+    AuditService.record(
+        db, event_type=event_type, actor_id=user_id, target_user_id=user_id,
+        entity_type="auth", entity_id=user_id, result=result, metadata=meta or {},
+    )
 
 
 def issue_session(
@@ -96,8 +102,9 @@ def rotate(
     if session.revoked_at is not None:
         # Replay: this token was already rotated or revoked. Kill the family.
         revoke_family(db, session.family_id)
-        _audit(db, session.user_id, "auth.refresh_replay",
-               {"family_id": session.family_id, "session_id": session.id})
+        _audit(db, session.user_id, AuditEventType.REFRESH_FAILED.value,
+               {"reason": "replay", "family_id": session.family_id, "session_id": session.id},
+               result=AuditResult.BLOCKED)
         metrics.record_refresh_replay()
         db.commit()
         raise AuthError(*_INVALID)
@@ -130,7 +137,7 @@ def revoke_by_raw_token(db: Session, raw_token: str) -> None:
     ).scalar_one_or_none()
     if session is not None and session.revoked_at is None:
         session.revoked_at = _now()
-        _audit(db, session.user_id, "auth.logout", {"session_id": session.id})
+        _audit(db, session.user_id, AuditEventType.LOGOUT.value, {"session_id": session.id})
     db.commit()
 
 
@@ -151,8 +158,12 @@ def revoke_all_for_user(db: Session, user_id: int, *, actor_id: int | None = Non
         .values(revoked_at=_now())
     )
     count = result.rowcount or 0
-    _audit(db, actor_id if actor_id is not None else user_id,
-           f"auth.{reason}", {"target_user_id": user_id, "revoked": count})
+    AuditService.record(
+        db, event_type=AuditEventType.SESSION_REVOKED.value,
+        actor_id=actor_id if actor_id is not None else user_id, target_user_id=user_id,
+        entity_type="auth", entity_id=user_id, result=AuditResult.SUCCESS,
+        metadata={"reason": reason, "revoked": count},
+    )
     db.commit()
     return count
 

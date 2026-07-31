@@ -35,6 +35,9 @@ export interface TenantStore {
   name: string;
   slug: string;
   domain: string | null;
+  company_name?: string | null;
+  image_url?: string | null;
+  api_url?: string | null;
   platform?: 'ish7an' | 'salla' | 'zid' | 'shopify' | 'woocommerce' | 'custom';
   country?: string;
   timezone: string;
@@ -507,4 +510,115 @@ export interface Filters {
   country_code?: string;
   import_id?: number;
   sales_status_scope?: 'completed_only' | 'all';
+}
+
+// ---- Phase 7: Audit Trail & Security Alerts ----
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+export type AuditResult = 'success' | 'failure' | 'blocked';
+
+export interface AuditActorSummary {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface AuditOrgOrStoreSummary {
+  id: number;
+  name: string;
+}
+
+export interface AuditEventRow {
+  id: number;
+  event_type: string;
+  category: string | null;
+  severity: AuditSeverity;
+  result: AuditResult | null;
+  actor: AuditActorSummary | null;
+  target: AuditActorSummary | null;
+  organization: AuditOrgOrStoreSummary | null;
+  store: AuditOrgOrStoreSummary | null;
+  entity_type: string;
+  entity_id: number | null;
+  ip_address: string | null;
+  request_id: string | null;
+  created_at: string;
+  metadata_preview: Record<string, unknown> | null;
+}
+
+export interface AuditEventDetail extends Omit<AuditEventRow, 'metadata_preview'> {
+  user_agent: string | null;
+  session_id: string | null;
+  metadata: Record<string, unknown> | null;
+  related_by_request_id: { id: number; event_type: string; created_at: string }[];
+  related_by_entity: { id: number; event_type: string; created_at: string }[];
+}
+
+export interface AuditEventFilters {
+  date_from?: string;
+  date_to?: string;
+  event_type?: string;
+  category?: string;
+  severity?: string;
+  result?: string;
+  actor_user_id?: number;
+  target_user_id?: number;
+  organization_id?: number;
+  store_id?: number;
+  entity_type?: string;
+  entity_id?: number;
+  request_id?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
+  sort_by?: string;
+  sort_order?: 'asc' | 'desc';
+}
+
+export interface AuditSummary {
+  total_events: number;
+  critical_events: number;
+  blocked_actions: number;
+  failed_logins: number;
+  permission_changes: number;
+  data_exports: number;
+  admin_store_access: number;
+  top_event_types: { event_type: string; count: number }[];
+  top_actors: { user_id: number; name: string | null; count: number }[];
+  daily_trend: { day: string; count: number }[];
+}
+
+export type SecurityAlertStatus = 'open' | 'acknowledged' | 'resolved' | 'dismissed';
+
+export interface SecurityAlertRow {
+  id: number;
+  alert_type: string;
+  severity: AuditSeverity;
+  status: SecurityAlertStatus;
+  organization_id: number | null;
+  store_id: number | null;
+  actor: AuditActorSummary | null;
+  related_audit_event_id: number | null;
+  title: string;
+  description: string;
+  metadata: Record<string, unknown> | null;
+  detected_at: string;
+  last_activity_at: string;
+  event_count: number;
+  acknowledged_at: string | null;
+  acknowledged_by_id: number | null;
+  resolved_at: string | null;
+  resolved_by_id: number | null;
+  dismissed_at: string | null;
+  dismissed_by_id: number | null;
+  created_at: string;
+}
+
+export interface SecurityAlertFilters {
+  status?: string;
+  severity?: string;
+  alert_type?: string;
+  organization_id?: number;
+  store_id?: number;
+  page?: number;
+  page_size?: number;
 }

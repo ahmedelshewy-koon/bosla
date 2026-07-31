@@ -141,7 +141,7 @@ def test_upgrade_from_0016_backfills_default_store(db_url):
         ).scalar_one()
     engine.dispose()
     assert row == store_id
-    assert revision == "0020_org_users_permissions"
+    assert revision == "0023_store_settings"
 
     command.upgrade(cfg, "head")
 
@@ -193,7 +193,7 @@ def test_upgrade_from_0017_adds_ga4_oauth_hardening(db_url):
     engine.dispose()
     assert {"google_subject_id", "ga4_property_name"} <= integration_columns
     assert "redirect_uri_hash" in state_columns
-    assert revision == "0020_org_users_permissions"
+    assert revision == "0023_store_settings"
 
 
 def test_no_schema_drift_between_head_and_metadata(db_url):

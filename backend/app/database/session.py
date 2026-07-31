@@ -19,6 +19,20 @@ engine = create_engine(
     future=True,
 )
 
+
+if engine.dialect.name == "sqlite":
+    # SQLite's default rollback-journal mode takes an exclusive lock on the
+    # whole file for the duration of any write, blocking every other
+    # connection (including reads) until it commits — under concurrent dev
+    # traffic this serializes requests behind the 5s busy_timeout, repeatedly.
+    # WAL lets readers proceed concurrently with a single writer.
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
+
 SessionLocal = sessionmaker(
     bind=engine, autocommit=False, autoflush=False, expire_on_commit=False
 )

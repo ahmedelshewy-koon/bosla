@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Search, ShoppingCart } from 'lucide-react';
-import { useState } from 'react';
+import { useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Search, ShoppingCart, Link2, Store } from 'lucide-react';
+import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 
-import { ordersApi } from '@/api/endpoints';
+import { ordersApi, tenantsApi } from '@/api/endpoints';
 import { SectionCard } from '@/components/common/Card';
 import { DataTable, Pagination } from '@/components/common/DataTable';
 import { ExportButtons } from '@/components/common/ExportButtons';
@@ -13,12 +13,25 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import IncompleteOrdersTab from '@/pages/IncompletePage';
 import { useFilterStore } from '@/stores/filters';
+import { useAuthStore } from '@/stores/auth';
+import { useTenantContextStore } from '@/stores/tenantContext';
+import type { TenantOrganization, TenantStore } from '@/types';
 import type { OrderRow } from '@/types';
 
 export default function OrdersPage() {
   const { t } = useTranslation(['common']);
   const { pathname } = useLocation();
   const incompleteActive = pathname === '/orders/incomplete';
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const selection = useTenantContextStore((s) => user ? s.selectionsByUser[user.id] : undefined);
+  const selectStore = useTenantContextStore((s) => s.select);
+  const organizations = (user?.organizations ?? []).filter((o) => o.is_active);
+  const storeQueries = useQueries({ queries: organizations.map((organization) => ({
+    queryKey: ['my-stores', organization.id],
+    queryFn: () => tenantsApi.stores(organization.id),
+  })) });
+  const storeRows = useMemo(() => organizations.flatMap((organization, index) => (storeQueries[index]?.data ?? []).map((store) => ({ organization, store }))), [organizations, storeQueries]);
 
   return (
     <div className="space-y-4">
@@ -37,6 +50,33 @@ export default function OrdersPage() {
           icon={AlertCircle}
           label={t('common:nav.incomplete')}
         />
+        {storeRows.length > 0 && (
+          <div className="flex items-center gap-2 px-2">
+            {selection ? storeRows.map(({ organization, store }) => (
+              <button key={`${organization.id}:${store.id}`} className={cn('-mb-px rounded-t-md px-4 py-2.5 text-sm font-medium', selection.storeId === store.id ? 'border-b-2 border-primary text-primary' : 'text-text-muted hover:text-primary')} onClick={() => { if (user) selectStore(user.id, { organizationId: organization.id, storeId: store.id }); }}>
+                <Store className="h-4 w-4 inline-block mr-2" />
+                <span className="align-middle">{store.name}</span>
+              </button>
+            )) : (
+              <div className="flex gap-3">
+                {storeRows.map(({ organization, store }) => (
+                  <article key={`${organization.id}:${store.id}`} className="card p-4 w-64">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-bold">{store.name}</h4>
+                        <p className="text-xs text-text-muted">{store.domain ?? '—'}</p>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <button className="btn-primary" onClick={() => { if (user) { selectStore(user.id, { organizationId: organization.id, storeId: store.id }); navigate('/orders'); } }}>{t('common:actions.select')}</button>
+                        <button className="btn-outline" onClick={() => navigate(`/integrations?organization=${organization.id}&store=${store.id}`)}><Link2 className="h-4 w-4" />{t('common:actions.link')}</button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <FilterBar />

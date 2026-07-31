@@ -31,7 +31,8 @@ from app.core.exceptions import (
     NotFoundError,
     ValidationAppError,
 )
-from app.models.audit_log import AuditLog
+from app.core.audit_taxonomy import AuditResult
+from app.services.audit_service import AuditService
 from app.models.customer import Customer
 from app.models.data_quality import DataQualityIssue
 from app.models.imports import Import
@@ -147,7 +148,7 @@ def save_upload(db: Session, file: UploadFile, user_id: int | None) -> tuple[Imp
     superseded = _supersede_stale_drafts(db, file_hash_value, user_id, keep_id=imp.id)
 
     duplicate = fingerprint.find_duplicate(db, file_hash_value, exclude_id=imp.id)
-    _audit(db, user_id, "import.upload", "import", imp.id,
+    _audit(db, user_id, "import_uploaded", "import", imp.id,
            {"filename": imp.original_filename, "size": size,
             "duplicate_of": duplicate.id if duplicate else None,
             "superseded_drafts": superseded})
@@ -282,7 +283,7 @@ def confirm_import(
     if duplicate_action == DuplicateAction.CANCEL.value:
         imp.status = ImportStatus.FAILED.value
         imp.duplicate_action = duplicate_action
-        _audit(db, user_id, "import.cancel_duplicate", "import", imp.id, {})
+        _audit(db, user_id, "import_deleted", "import", imp.id, {"reason": "duplicate_cancelled"})
         db.commit()
         return {"status": "cancelled"}
 
@@ -368,7 +369,7 @@ def confirm_import(
     imp.status = ImportStatus.COMPLETED.value
     imp.progress = 100
     imp.progress_stage = "اكتمل"
-    _audit(db, user_id, "import.confirm", "import", imp.id,
+    _audit(db, user_id, "import_confirmed", "import", imp.id,
            {"orders": imp.order_count, "rows": imp.row_count, "duplicate_action": duplicate_action})
     db.commit()
     return {"status": "completed", **_validation_summary(result)}
@@ -539,7 +540,7 @@ def reprocess(db: Session, import_id: int, user_id: int | None) -> dict:
     result = _run(db, imp)
     _persist(db, imp, result)
     imp.status = ImportStatus.COMPLETED.value
-    _audit(db, user_id, "import.reprocess", "import", imp.id, {})
+    _audit(db, user_id, "import_reprocessed", "import", imp.id, {})
     db.commit()
     return {"status": "reprocessed", **_validation_summary(result)}
 
@@ -553,7 +554,7 @@ def soft_delete(db: Session, import_id: int, user_id: int | None) -> None:
 def _soft_delete(db: Session, imp: Import, user_id: int | None, reason: str) -> None:
     imp.deleted_at = datetime.now(timezone.utc)
     imp.status = ImportStatus.REPLACED.value if reason == "replaced" else imp.status
-    _audit(db, user_id, f"import.{reason}", "import", imp.id, {"reason": reason})
+    _audit(db, user_id, "import_deleted", "import", imp.id, {"reason": reason})
 
 
 def _supersede_stale_drafts(
@@ -582,7 +583,8 @@ def _supersede_stale_drafts(
 
 
 def _audit(db: Session, user_id, action, entity_type, entity_id, metadata):
-    db.add(AuditLog(
-        user_id=user_id, action=action, entity_type=entity_type,
-        entity_id=entity_id, audit_metadata=metadata,
-    ))
+    AuditService.record(
+        db, event_type=action, actor_id=user_id, store_id=current_store_id(),
+        entity_type=entity_type, entity_id=entity_id, result=AuditResult.SUCCESS,
+        metadata=metadata,
+    )

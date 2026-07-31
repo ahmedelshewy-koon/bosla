@@ -20,6 +20,7 @@ from app.core.exceptions import (
     validation_error_handler,
 )
 from app.core.logging_config import configure_logging, request_id_var
+from app.cli import bootstrap_tenant as _bootstrap_tenant, seed as _seed
 
 # Production must never run with the single-process fallback limiter: it is
 # ineffective behind multiple workers/instances (Track B requirement).
@@ -66,8 +67,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept-Language"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -76,8 +77,12 @@ app.add_middleware(
 # a fresh id. Never logs headers, cookies, or bodies.
 @app.middleware("http")
 async def request_context(request: Request, call_next):
+    from app.core.request_security import is_safe_request_id
+
     inbound = request.headers.get("x-request-id") if settings.TRUSTED_PROXY_COUNT > 0 else None
-    rid = inbound or uuid.uuid4().hex
+    # A malformed or oversized client id is silently replaced, never trusted
+    # as-is — it is a correlation convenience, never an authorization token.
+    rid = inbound if is_safe_request_id(inbound) else uuid.uuid4().hex
     token = request_id_var.set(rid)
     start = time.perf_counter()
     status_code = 500
@@ -186,5 +191,18 @@ def metrics_endpoint():
     body, content_type = metrics.render_latest()
     return Response(content=body, media_type=content_type)
 
+
+@app.on_event("startup")
+def startup_seed_admin() -> None:
+    if not settings.is_production:
+        try:
+            _seed()
+            _bootstrap_tenant()
+        except Exception:
+            # If seeding fails, let the application continue to start so the
+            # developer can inspect the root cause rather than blocking startup.
+            logging.getLogger("bosla.startup").exception(
+                "failed to seed default admin"
+            )
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

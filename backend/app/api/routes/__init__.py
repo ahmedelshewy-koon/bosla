@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from app.api.deps import get_request_store_context
 
 from app.api.routes import (
+    audit_events,
     auth,
     customers,
     dashboard,
@@ -12,6 +13,7 @@ from app.api.routes import (
     exports,
     imports,
     integrations,
+    invitations,
     jobs,
     memberships,
     organizations,
@@ -19,6 +21,7 @@ from app.api.routes import (
     orders,
     payments,
     products,
+    security_alerts,
     settings as settings_routes,
     shifts,
     site_analytics,
@@ -30,6 +33,10 @@ from app.api.routes import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
+api_router.include_router(invitations.router, prefix="/auth/invitations", tags=["invitations"])
+api_router.include_router(audit_events.router, prefix="/audit-events", tags=["audit"])
+api_router.include_router(security_alerts.router, prefix="/security-alerts", tags=["security-alerts"])
+
 _store_context = [Depends(get_request_store_context)]
 api_router.include_router(imports.router, prefix="/imports", tags=["imports"], dependencies=_store_context)
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"], dependencies=_store_context)

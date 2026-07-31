@@ -6,6 +6,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.security import create_token
 from app.models.audit_log import AuditLog
+from app.models.tenant import StoreMembership
 from tests.test_tenant_foundation import tenant_client  # noqa: F401
 
 
@@ -116,6 +117,39 @@ def test_store_writes_are_admin_only_and_audited(tenant_client):
         ).scalars().all()
     assert "stores.create" in actions
     assert "stores.update" in actions
+
+
+def test_create_store_can_assign_existing_org_members(tenant_client):
+    client = tenant_client
+    ids = client.ids
+    admin = _headers(ids["admin"], "admin")
+    base = f"/api/organizations/{ids['org_a']}/stores"
+
+    created = client.post(
+        base,
+        json={
+            "name": "Shared Store",
+            "slug": "shared-store",
+            "platform": "custom",
+            "country": "SA",
+            "timezone": "Asia/Riyadh",
+            "currency": "SAR",
+            "member_user_ids": [ids["viewer"]],
+        },
+        headers=admin,
+    )
+    assert created.status_code == 200, created.text
+
+    with client.session_factory() as db:
+        membership = db.execute(
+            select(StoreMembership).where(
+                StoreMembership.store_id == created.json()["data"]["id"],
+                StoreMembership.user_id == ids["viewer"],
+            )
+        ).scalar_one()
+
+    assert membership.role == "viewer"
+    assert membership.is_active is True
 
 
 def test_external_connectors_are_closed_by_default(tenant_client, monkeypatch):

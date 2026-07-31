@@ -1,9 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   FileText,
   LayoutDashboard,
   LayoutGrid,
   Plug,
+  ScrollText,
   Settings,
+  ShieldAlert,
   ShoppingCart,
   Store,
   Upload,
@@ -13,9 +16,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 
+import { securityAlertsApi } from '@/api/endpoints';
+import { useAuditAccess } from '@/hooks/useAuditAccess';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
-import { selectedTenantFor } from '@/stores/tenantContext';
+import { useSelectedTenant } from '@/stores/tenantContext';
 
 const NAV = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
@@ -26,6 +31,8 @@ const NAV = [
   { to: '/reports', key: 'reports', icon: FileText },
   // Admin-only; visibility is a convenience — the route and API enforce it.
   { to: '/settings/users', key: 'users', icon: Users, permission: 'manageUsers' },
+  { to: '/settings/audit-trail', key: 'auditTrail', icon: ScrollText, permission: 'auditAccess' },
+  { to: '/settings/security-alerts', key: 'securityAlerts', icon: ShieldAlert, permission: 'auditAccess' },
   { to: '/settings', key: 'settings', icon: Settings },
   { to: '/settings/integrations', key: 'integrations', icon: Plug },
 ] as const;
@@ -41,16 +48,32 @@ export function Sidebar({
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const selection = selectedTenantFor(user);
+  const selection = useSelectedTenant(user);
   const organization = user?.organizations?.find((item) => item.id === selection?.organizationId);
   const store = organization?.stores?.find((item) => item.id === selection?.storeId);
   const isGlobal = user?.role === 'admin';
   const isOrganizationAdmin = organization?.membership_role === 'admin';
+  const { hasAccess: hasAuditAccess } = useAuditAccess();
+  const isStoreAdmin = store?.access_role === 'admin';
   const nav = NAV.filter((item) => {
-    if (!('permission' in item)) return true;
-    if (item.permission === 'manageUsers') return isGlobal || isOrganizationAdmin;
+    if (item.to === '/stores') return isGlobal || isOrganizationAdmin;
+    if (item.to === '/settings') return isGlobal || isOrganizationAdmin || isStoreAdmin;
+    if (item.to === '/settings/integrations') return isGlobal || isOrganizationAdmin || isStoreAdmin;
+    if ('permission' in item) {
+      if (item.permission === 'manageUsers') return isGlobal || isOrganizationAdmin;
+      if (item.permission === 'auditAccess') return isGlobal || isOrganizationAdmin;
+    }
     return isGlobal || isOrganizationAdmin || store?.access_role === 'admin' || store?.access_role === 'analyst';
   });
+
+  const openAlertsQuery = useQuery({
+    queryKey: ['security-alerts-open-count'],
+    queryFn: () => securityAlertsApi.openCount(),
+    enabled: hasAuditAccess,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const openAlerts = openAlertsQuery.data?.open_count ?? 0;
 
   return (
     <>
@@ -102,8 +125,27 @@ export function Sidebar({
               }
               title={t(`nav.${key}`)}
             >
-              <Icon className="h-5 w-5 shrink-0" />
-              {!collapsed && <span>{t(`nav.${key}`)}</span>}
+              <span className="relative shrink-0">
+                <Icon className="h-5 w-5" />
+                {key === 'securityAlerts' && openAlerts > 0 && (
+                  <span
+                    className="absolute -end-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white"
+                    aria-label={`${openAlerts} ${t('nav.securityAlerts')}`}
+                  >
+                    {openAlerts > 99 ? '99+' : openAlerts}
+                  </span>
+                )}
+              </span>
+              {!collapsed && (
+                <span className="flex flex-1 items-center justify-between gap-2">
+                  {t(`nav.${key}`)}
+                  {key === 'securityAlerts' && openAlerts > 0 && (
+                    <span className="rounded-full bg-danger/90 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {openAlerts > 99 ? '99+' : openAlerts}
+                    </span>
+                  )}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>

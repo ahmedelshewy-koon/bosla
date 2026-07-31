@@ -1,11 +1,11 @@
-import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Building2, Check, Pencil, Plus, Power, Store, Upload } from 'lucide-react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Building2, Check, Pencil, Plus, Power, Store, Upload, Link2 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { extractError } from '@/api/client';
-import { tenantsApi } from '@/api/endpoints';
+import { organizationUsersApi, tenantsApi } from '@/api/endpoints';
 import { EmptyState, ErrorState } from '@/components/common/States';
 import { toast } from '@/components/common/Toast';
 import { cn } from '@/lib/utils';
@@ -24,6 +24,9 @@ type StoreForm = {
   country: string;
   currency: string;
   timezone: string;
+  company_name: string;
+  image_url: string;
+  api_url: string;
 };
 
 const EMPTY_FORM: StoreForm = {
@@ -34,6 +37,9 @@ const EMPTY_FORM: StoreForm = {
   country: 'SA',
   currency: 'SAR',
   timezone: 'Asia/Riyadh',
+  company_name: '',
+  image_url: '',
+  api_url: '',
 };
 
 export default function MyStoresPage() {
@@ -52,6 +58,7 @@ export default function MyStoresPage() {
     })),
   });
   const [editor, setEditor] = useState<{ organization: TenantOrganization; store?: TenantStore } | null>(null);
+  const isGlobalAdmin = user?.role === 'admin';
 
   const rows = useMemo(
     () => organizations.flatMap((organization, index) =>
@@ -77,9 +84,9 @@ export default function MyStoresPage() {
 
   function choose(organization: TenantOrganization, store: TenantStore, destination = '/dashboard') {
     if (!user || !store.is_active) return;
-    void queryClient.cancelQueries();
-    queryClient.clear();
     selectStore(user.id, { organizationId: organization.id, storeId: store.id });
+    void queryClient.cancelQueries();
+    void queryClient.resetQueries();
     navigate(destination);
   }
 
@@ -93,9 +100,11 @@ export default function MyStoresPage() {
             {arabic ? 'أنشئ مساحات متاجر محلية وارفع ملفات Excel/CSV لكل متجر بشكل معزول.' : 'Create local store workspaces and upload isolated Excel/CSV data.'}
           </p>
         </div>
-        {organizations.some((organization) => organization.membership_role === 'admin') && (
+        {(isGlobalAdmin || organizations.some((organization) => organization.membership_role === 'admin')) && (
           <button className="btn-primary" onClick={() => {
-            const organization = organizations.find((item) => item.membership_role === 'admin');
+            const organization = organizations.find((item) => item.id === selection?.organizationId)
+              ?? organizations.find((item) => item.membership_role === 'admin')
+              ?? (isGlobalAdmin ? organizations[0] : undefined);
             if (organization) setEditor({ organization });
           }}>
             <Plus className="h-4 w-4" /> {arabic ? 'إضافة متجر' : 'Add store'}
@@ -118,7 +127,7 @@ export default function MyStoresPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map(({ organization, store }) => {
             const isSelected = selection?.organizationId === organization.id && selection.storeId === store.id;
-            const canManage = organization.membership_role === 'admin';
+            const canManage = isGlobalAdmin || organization.membership_role === 'admin';
             return (
               <article key={`${organization.id}:${store.id}`} className={cn('card relative space-y-4 p-5', isSelected && 'border-primary ring-2 ring-primary/15', !store.is_active && 'opacity-70')}>
                 <div className="flex items-start justify-between gap-3">
@@ -152,6 +161,9 @@ export default function MyStoresPage() {
                   <button className="btn-outline" disabled={!store.is_active || update.isPending} onClick={() => choose(organization, store)}>
                     <Check className="h-4 w-4" />{arabic ? 'اختيار المتجر' : 'Select'}
                   </button>
+                  <button className="btn-outline" disabled={!store.is_active} onClick={() => navigate(`/integrations?organization=${organization.id}&store=${store.id}`)}>
+                    <Link2 className="h-4 w-4" />{arabic ? 'ربط' : 'Link'}
+                  </button>
                   <button className="btn-primary" disabled={!store.is_active || update.isPending} onClick={() => choose(organization, store, '/upload')}>
                     <Upload className="h-4 w-4" />{arabic ? 'رفع ملف' : 'Upload file'}
                   </button>
@@ -177,7 +189,7 @@ export default function MyStoresPage() {
         </div>
       )}
 
-      {editor && <StoreEditor context={editor} onClose={() => setEditor(null)} onSaved={async () => {
+      {editor && <StoreEditor currentUserId={user?.id} context={editor} onClose={() => setEditor(null)} onSaved={async () => {
         setEditor(null);
         await refreshUser();
         await queryClient.invalidateQueries({ queryKey: ['my-stores'] });
@@ -186,7 +198,8 @@ export default function MyStoresPage() {
   );
 }
 
-function StoreEditor({ context, onClose, onSaved }: {
+function StoreEditor({ currentUserId, context, onClose, onSaved }: {
+  currentUserId?: number;
   context: { organization: TenantOrganization; store?: TenantStore };
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -202,11 +215,24 @@ function StoreEditor({ context, onClose, onSaved }: {
     country: existing.country ?? 'SA',
     currency: existing.currency,
     timezone: existing.timezone,
+    company_name: (existing as any).company_name ?? '',
+    image_url: (existing as any).image_url ?? '',
+    api_url: (existing as any).api_url ?? '',
   } : EMPTY_FORM);
+  const navigate = useNavigate();
+  const [configureAfterSave, setConfigureAfterSave] = useState(false);
+  const [memberUserIds, setMemberUserIds] = useState<number[]>([]);
+  const memberQuery = useQuery({
+    queryKey: ['organization-members', context.organization.id],
+    enabled: !existing && !!context.organization.id,
+    queryFn: () => organizationUsersApi.list(context.organization.id, { page: 1, page_size: 100 }),
+  });
+  const memberOptions = (memberQuery.data?.items ?? []).filter((item) => item.id !== currentUserId && item.status === 'active');
+
   const save = useMutation({
     mutationFn: () => existing
-      ? tenantsApi.updateStore(context.organization.id, existing.id, { ...form, domain: form.domain || null })
-      : tenantsApi.createStore(context.organization.id, { ...form, domain: form.domain || null }),
+      ? tenantsApi.updateStore(context.organization.id, existing.id, { ...form, domain: form.domain || null, company_name: form.company_name || null, image_url: form.image_url || null, api_url: form.api_url || null })
+      : tenantsApi.createStore(context.organization.id, { ...form, domain: form.domain || null, company_name: form.company_name || null, image_url: form.image_url || null, api_url: form.api_url || null, member_user_ids: memberUserIds }),
     onSuccess: async () => {
       toast.success(arabic ? 'تم حفظ المتجر.' : 'Store saved.');
       await onSaved();
@@ -216,9 +242,17 @@ function StoreEditor({ context, onClose, onSaved }: {
   function set<K extends keyof StoreForm>(key: K, value: StoreForm[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate();
+    try {
+      const result = await save.mutateAsync();
+      await onSaved();
+      if (configureAfterSave && result && 'id' in result) {
+        navigate(`/integrations?organization=${context.organization.id}&store=${(result as any).id}&provider=${form.platform}`);
+      }
+    } catch (e) {
+      // errors are handled by mutation onError
+    }
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
@@ -235,11 +269,42 @@ function StoreEditor({ context, onClose, onSaved }: {
           <Select label={arabic ? 'الدولة' : 'Country'} value={form.country} options={COUNTRIES} onChange={(value) => set('country', value)} />
           <Field label={arabic ? 'العملة (ISO)' : 'Currency (ISO)'} value={form.currency} onChange={(value) => set('currency', value.toUpperCase())} dir="ltr" />
           <Field label={arabic ? 'المنطقة الزمنية (IANA)' : 'Timezone (IANA)'} value={form.timezone} onChange={(value) => set('timezone', value)} dir="ltr" />
+          <Field label={arabic ? 'اسم الشركة' : 'Company name'} value={form.company_name} onChange={(value) => set('company_name', value)} />
+          <Field label={arabic ? 'رابط الصورة' : 'Image URL'} value={form.image_url} onChange={(value) => set('image_url', value)} dir="ltr" placeholder="https://..." />
+          <Field label={arabic ? 'رابط API' : 'API URL'} value={form.api_url} onChange={(value) => set('api_url', value)} dir="ltr" placeholder="https://api.example.com" />
         </div>
+        {!existing && (
+          <div className="rounded-2xl border border-border bg-surface/60 p-3 space-y-3">
+            <div>
+              <p className="font-semibold text-text-main">{arabic ? 'إضافة مستخدمين لهذا المتجر' : 'Add users to this store'}</p>
+              <p className="text-xs text-text-muted">{arabic ? 'اختر من المستخدمين الموجودين في المنظمة وسيتم منحهم وصولًا مباشرًا لهذا المتجر.' : 'Choose existing organization members and grant them direct access to this store.'}</p>
+            </div>
+            {memberQuery.isLoading ? (
+              <p className="text-sm text-text-muted">{arabic ? 'جارٍ تحميل المستخدمين…' : 'Loading members…'}</p>
+            ) : memberOptions.length === 0 ? (
+              <p className="text-sm text-text-muted">{arabic ? 'لا توجد أعضاء متاحون في المنظمة حالياً.' : 'No organization members are available right now.'}</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {memberOptions.map((member) => (
+                  <label key={member.id} className="flex items-center gap-2 rounded-xl border border-border bg-white/70 px-2.5 py-2 text-sm">
+                    <input type="checkbox" checked={memberUserIds.includes(member.id)} onChange={() => setMemberUserIds((current) => current.includes(member.id) ? current.filter((id) => id !== member.id) : [...current, member.id])} />
+                    <span>{member.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-xs text-text-muted">{arabic ? 'يُنشئ هذا النموذج مساحة متجر محلية فقط، ولا يطلب أي مفاتيح أو بيانات اتصال.' : 'This creates a local workspace only. No keys, tokens, or connection details are requested.'}</p>
-        <div className="flex justify-end gap-2">
-          <button type="button" className="btn-outline" disabled={save.isPending} onClick={onClose}>{arabic ? 'إلغاء' : 'Cancel'}</button>
-          <button type="submit" className="btn-primary" disabled={save.isPending || !form.name || !form.slug || !form.currency || !form.timezone}>{save.isPending ? (arabic ? 'جارٍ الحفظ…' : 'Saving…') : (arabic ? 'حفظ' : 'Save')}</button>
+        <div className="flex items-center justify-between gap-4">
+          <label className="flex items-center gap-2 text-sm text-text-muted">
+            <input type="checkbox" className="form-checkbox" checked={configureAfterSave} onChange={(e) => setConfigureAfterSave(e.target.checked)} />
+            <span>{arabic ? 'فتح صفحة التكامل بعد الحفظ' : 'Open Integrations after save'}</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-outline" disabled={save.isPending} onClick={onClose}>{arabic ? 'إلغاء' : 'Cancel'}</button>
+            <button type="submit" className="btn-primary" disabled={save.isPending || !form.name || !form.slug || !form.currency || !form.timezone}>{save.isPending ? (arabic ? 'جارٍ الحفظ…' : 'Saving…') : (arabic ? 'حفظ' : 'Save')}</button>
+          </div>
         </div>
       </form>
     </div>

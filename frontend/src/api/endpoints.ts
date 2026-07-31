@@ -1,5 +1,9 @@
 import { del, get, getBlob, patch, post, postBlob, put } from '@/api/client';
 import type {
+  AuditEventDetail,
+  AuditEventFilters,
+  AuditEventRow,
+  AuditSummary,
   CountryRow,
   CustomIntegrationPayload,
   CustomIntegrationTestPayload,
@@ -29,6 +33,8 @@ import type {
   SiteOverview,
   SitePurchasesRevenue,
   SiteReconciliation,
+  SecurityAlertFilters,
+  SecurityAlertRow,
   SiteRealtime,
   StatusRow,
   SuggestionRow,
@@ -315,6 +321,10 @@ export const tenantsApi = {
       name: string;
       slug: string;
       domain?: string | null;
+      company_name?: string | null;
+      image_url?: string | null;
+      api_url?: string | null;
+      member_user_ids?: number[];
       platform?: TenantStore['platform'];
       country?: string;
       timezone: string;
@@ -324,7 +334,7 @@ export const tenantsApi = {
   updateStore: (
     organizationId: number,
     storeId: number,
-    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'platform' | 'country' | 'timezone' | 'currency' | 'is_active'>>,
+    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'company_name' | 'image_url' | 'api_url' | 'platform' | 'country' | 'timezone' | 'currency' | 'is_active'>>,
   ) => patch<TenantStore>(`/organizations/${organizationId}/stores/${storeId}`, body),
   memberships: (organizationId: number) =>
     get<TenantMembership[]>(`/organizations/${organizationId}/memberships`),
@@ -386,16 +396,38 @@ export interface OrganizationUserRow {
   organization_role: 'admin' | 'viewer';
   stores: { store_id: number; store_name: string; role: string; is_active: boolean }[];
   last_login_at: string | null; created_at: string; added_by: string | null;
-  invite_status: string;
+  invite_status: string; invitation_id?: number | null;
 }
 export const organizationUsersApi = {
   list: (organizationId: number, opts: { page?: number; page_size?: number; q?: string; status?: string; store_id?: number }) =>
     get<Paginated<OrganizationUserRow>>(`/organizations/${organizationId}/users`, clean(opts)),
   create: (organizationId: number, body: { name: string; email: string; organization_role: string; stores: StoreGrantInput[] }) =>
-    post<{ id: number; created: boolean; invite_status: string }>(`/organizations/${organizationId}/users`, body),
+    post<{ id: number; created: boolean; invite_status: string; invitation_id?: number; activation_link?: string }>(`/organizations/${organizationId}/users`, body),
   update: (organizationId: number, userId: number, body: { organization_role?: string; is_active?: boolean; stores?: StoreGrantInput[] }) =>
     put<{ updated: boolean; sessions_revoked: boolean }>(`/organizations/${organizationId}/users/${userId}`, body),
+  resendInvitation: (organizationId: number, invitationId: number) =>
+    post<{ invitation_id: number; status: string; activation_link: string }>(`/organizations/${organizationId}/users/invitations/${invitationId}/resend`),
+  cancelInvitation: (organizationId: number, invitationId: number) =>
+    post<{ invitation_id: number; status: string }>(`/organizations/${organizationId}/users/invitations/${invitationId}/cancel`),
 };
+
+export interface InvitationCheckResult {
+  is_valid: boolean;
+  email?: string;
+  user_name?: string;
+  organization_name?: string;
+  expires_at?: string;
+  reason?: string;
+  message_ar?: string;
+  message_en?: string;
+}
+
+export const invitationsApi = {
+  checkToken: (token: string) => get<InvitationCheckResult>(`/auth/invitations/${token}`),
+  accept: (token: string, body: { password: string; password_confirmation?: string }) =>
+    post<{ activated: boolean; email: string; message_ar: string; message_en: string }>(`/auth/invitations/${token}/accept`, body),
+};
+
 
 // ---- Integrations ----
 export const integrationsApi = {
@@ -477,3 +509,38 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// ---- Phase 7: Audit Trail ----
+export interface AuditEventListResponse {
+  items: AuditEventRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export const auditEventsApi = {
+  list: (f: AuditEventFilters) => get<AuditEventListResponse>('/audit-events', clean(f)),
+  detail: (id: number) => get<AuditEventDetail>(`/audit-events/${id}`),
+  summary: (f: AuditEventFilters) => get<AuditSummary>('/audit-events/summary', clean(f)),
+  exportExcel: (f: AuditEventFilters) => getBlob('/audit-events/export.xlsx', clean(f)),
+  exportPdf: (f: AuditEventFilters) => getBlob('/audit-events/export.pdf', clean(f)),
+};
+
+// ---- Phase 7: Security Alerts ----
+export interface SecurityAlertListResponse {
+  items: SecurityAlertRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export const securityAlertsApi = {
+  list: (f: SecurityAlertFilters) => get<SecurityAlertListResponse>('/security-alerts', clean(f)),
+  detail: (id: number) => get<SecurityAlertRow>(`/security-alerts/${id}`),
+  openCount: () => get<{ open_count: number }>('/security-alerts/open-count'),
+  acknowledge: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/acknowledge`),
+  resolve: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/resolve`),
+  dismiss: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/dismiss`),
+};

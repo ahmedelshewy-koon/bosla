@@ -1,4 +1,4 @@
-"""Organization-scoped user directory and atomic store grants."""
+"""Organization-scoped user directory, atomic store grants, and invitation actions."""
 
 from __future__ import annotations
 
@@ -10,19 +10,33 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import TenantContext, require_tenant_admin
+from app.core.audit_taxonomy import AuditResult
 from app.core.exceptions import NotFoundError, ValidationAppError
+from app.core.rate_limit import ip_rate_limit
 from app.core.security import hash_password
 from app.database.session import get_db
-from app.models.audit_log import AuditLog
+from app.models.invitation import InvitationStatus, UserInvitation
 from app.models.refresh_session import RefreshSession
 from app.models.tenant import OrganizationMembership, Store, StoreMembership
 from app.models.user import User
 from app.schemas.common import ok
 from app.schemas.organization_users import OrganizationUserCreate, OrganizationUserUpdate
+from app.services import invitation_service
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 STORE_ROLES = {"admin", "analyst", "viewer"}
 ORG_ROLES = {"admin", "viewer"}
+
+_create_rate_limit = Depends(
+    ip_rate_limit("invitation_create", "RATE_LIMIT_INVITATION_CREATE_PER_MINUTE")
+)
+_resend_rate_limit = Depends(
+    ip_rate_limit("invitation_resend", "RATE_LIMIT_INVITATION_RESEND_PER_MINUTE")
+)
+_cancel_rate_limit = Depends(
+    ip_rate_limit("invitation_cancel", "RATE_LIMIT_INVITATION_CANCEL_PER_MINUTE")
+)
 
 
 def _email(value: str) -> str:
@@ -44,9 +58,13 @@ def _validate_grants(db: Session, organization_id: int, grants) -> dict[int, str
     return result
 
 
-def _audit(db, actor, action, target, metadata):
-    db.add(AuditLog(user_id=actor, action=action, entity_type="organization_user",
-                    entity_id=target, audit_metadata=metadata))
+def _audit(db: Session, actor: int, action: str, target: int, metadata: dict,
+          *, organization_id: int | None = None) -> None:
+    AuditService.record(
+        db, event_type=action, actor_id=actor, target_user_id=target,
+        organization_id=organization_id, entity_type="organization_user", entity_id=target,
+        result=AuditResult.SUCCESS, metadata=metadata,
+    )
 
 
 @router.get("")
@@ -89,6 +107,7 @@ def list_organization_users(
         .offset((page - 1) * page_size).limit(page_size)
     ).all()
     user_ids = [user.id for _, user in memberships]
+
     grants = db.execute(
         select(StoreMembership, Store).join(Store, Store.id == StoreMembership.store_id)
         .where(StoreMembership.user_id.in_(user_ids), Store.organization_id == context.organization.id)
@@ -100,18 +119,59 @@ def list_organization_users(
             "store_id": store.id, "store_name": store.name, "role": grant.role,
             "is_active": grant.is_active,
         })
+
+    # Fetch latest invitation for each user in this organization
+    latest_invitations: dict[int, UserInvitation] = {}
+    if user_ids:
+        inv_rows = db.execute(
+            select(UserInvitation)
+            .where(
+                UserInvitation.user_id.in_(user_ids),
+                UserInvitation.organization_id == context.organization.id,
+            )
+            .order_by(UserInvitation.created_at.desc(), UserInvitation.id.desc())
+        ).scalars().all()
+        for inv in inv_rows:
+            if inv.user_id not in latest_invitations:
+                latest_invitations[inv.user_id] = inv
+
     creators = {u.id: u.name for u in db.execute(
         select(User).where(User.id.in_([u.created_by_id for _, u in memberships if u.created_by_id]))
     ).scalars()} if memberships else {}
-    items = [{
-        "membership_id": membership.id, "id": user.id, "name": user.name,
-        "email": user.email, "status": "active" if membership.is_active and user.is_active else "inactive",
-        "admin_type": "global" if user.role == "admin" else ("organization" if membership.role == "admin" else "none"),
-        "organization_role": membership.role, "stores": grants_by_user[user.id],
-        "last_login_at": user.last_login_at, "created_at": user.created_at,
-        "added_by": creators.get(user.created_by_id),
-        "invite_status": "accepted" if user.last_login_at else "not_created",
-    } for membership, user in memberships]
+
+    items = []
+    for membership, user in memberships:
+        inv = latest_invitations.get(user.id)
+        if user.is_active or user.last_login_at:
+            invite_status = "accepted"
+        elif inv:
+            now_utc = datetime.now(timezone.utc)
+            inv_exp = inv.expires_at.replace(tzinfo=timezone.utc) if inv.expires_at.tzinfo is None else inv.expires_at
+            if inv.status == InvitationStatus.PENDING.value and inv_exp <= now_utc:
+                invite_status = "expired"
+            elif inv.delivery_status == "failed" and inv.status == InvitationStatus.PENDING.value:
+                invite_status = "delivery_failed"
+            else:
+                invite_status = inv.status
+        else:
+            invite_status = "not_created"
+
+        items.append({
+            "membership_id": membership.id,
+            "id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "status": "active" if membership.is_active and user.is_active else "inactive",
+            "admin_type": "global" if user.role == "admin" else ("organization" if membership.role == "admin" else "none"),
+            "organization_role": membership.role,
+            "stores": grants_by_user[user.id],
+            "last_login_at": user.last_login_at,
+            "created_at": user.created_at,
+            "added_by": creators.get(user.created_by_id),
+            "invite_status": invite_status,
+            "invitation_id": inv.id if inv else None,
+        })
+
     return ok({"items": items, "total": total, "page": page, "page_size": page_size,
                "pages": (total + page_size - 1) // page_size})
 
@@ -121,6 +181,7 @@ def add_organization_user(
     body: OrganizationUserCreate,
     context: TenantContext = Depends(require_tenant_admin),
     db: Session = Depends(get_db),
+    _rate_limit: None = _create_rate_limit,
 ):
     if body.organization_role not in ORG_ROLES:
         raise ValidationAppError("دور المنظمة غير صالح.", "Invalid organization role.")
@@ -129,11 +190,17 @@ def add_organization_user(
     user = db.execute(select(User).where(func.lower(User.email) == email)).scalar_one_or_none()
     created = user is None
     if created:
-        user = User(name=body.name.strip(), email=email,
-                    password_hash=hash_password(secrets.token_urlsafe(48)),
-                    role="viewer", is_active=False, created_by_id=context.user.id)
+        user = User(
+            name=body.name.strip(),
+            email=email,
+            password_hash=hash_password(secrets.token_urlsafe(48)),
+            role="viewer",
+            is_active=False,
+            created_by_id=context.user.id,
+        )
         db.add(user)
         db.flush()
+
     membership = db.execute(select(OrganizationMembership).where(
         OrganizationMembership.organization_id == context.organization.id,
         OrganizationMembership.user_id == user.id,
@@ -144,9 +211,14 @@ def add_organization_user(
         membership.is_active = True
         membership.role = body.organization_role
     else:
-        membership = OrganizationMembership(organization_id=context.organization.id,
-            user_id=user.id, role=body.organization_role, is_active=True)
+        membership = OrganizationMembership(
+            organization_id=context.organization.id,
+            user_id=user.id,
+            role=body.organization_role,
+            is_active=True,
+        )
         db.add(membership)
+
     existing_grants = {grant.store_id: grant for grant in db.execute(
         select(StoreMembership).join(Store).where(
             Store.organization_id == context.organization.id,
@@ -158,15 +230,109 @@ def add_organization_user(
         if grant:
             grant.role, grant.is_active, grant.granted_by_id = grant_role, True, context.user.id
         else:
-            db.add(StoreMembership(store_id=store_id, user_id=user.id, role=grant_role,
-                                   is_active=True, granted_by_id=context.user.id))
+            db.add(StoreMembership(
+                store_id=store_id, user_id=user.id, role=grant_role,
+                is_active=True, granted_by_id=context.user.id,
+            ))
+
+    # Issue invitation if user is not active
+    raw_token = None
+    invitation = None
+    if not user.is_active:
+        raw_token, invitation = invitation_service.issue_invitation(
+            db,
+            user=user,
+            organization=context.organization,
+            creator=context.user,
+        )
+
     if created:
         _audit(db, context.user.id, "user_created", user.id,
-               {"organization_id": context.organization.id, "email": email})
+               {"organization_id": context.organization.id, "email": email},
+               organization_id=context.organization.id)
     _audit(db, context.user.id, "membership_added", user.id,
-           {"organization_id": context.organization.id, "stores": grants})
+           {"organization_id": context.organization.id, "stores": grants},
+           organization_id=context.organization.id)
+
     db.commit()
-    return ok({"id": user.id, "created": created, "invite_status": "not_created"})
+
+    activation_link = f"/activate-account/{raw_token}" if raw_token else None
+
+    # Send invitation notification email safely after commit
+    if raw_token and invitation:
+        invitation_service.deliver_invitation_email(
+            db,
+            invitation,
+            raw_token,
+            sender_name=context.user.name,
+            locale="ar",
+        )
+        db.commit()
+
+    return ok({
+        "id": user.id,
+        "created": created,
+        "invite_status": "pending" if raw_token else "accepted",
+        "invitation_id": invitation.id if invitation else None,
+        "activation_link": activation_link,
+    })
+
+
+@router.post("/invitations/{invitation_id}/resend")
+def resend_invitation_route(
+    invitation_id: int,
+    context: TenantContext = Depends(require_tenant_admin),
+    db: Session = Depends(get_db),
+    _rate_limit: None = _resend_rate_limit,
+):
+    raw_token, new_inv = invitation_service.resend_invitation(
+        db,
+        invitation_id=invitation_id,
+        organization_id=context.organization.id,
+        actor=context.user,
+    )
+    db.commit()
+
+    invitation_service.deliver_invitation_email(
+        db,
+        new_inv,
+        raw_token,
+        sender_name=context.user.name,
+        locale="ar",
+    )
+    db.commit()
+
+    activation_link = f"/activate-account/{raw_token}"
+    return ok({
+        "invitation_id": new_inv.id,
+        "status": "pending",
+        "activation_link": activation_link,
+        "message_ar": "تم إعادة إرسال الدعوة بنجاح.",
+        "message_en": "Invitation has been re-sent successfully.",
+    })
+
+
+@router.post("/invitations/{invitation_id}/cancel")
+def cancel_invitation_route(
+    invitation_id: int,
+    context: TenantContext = Depends(require_tenant_admin),
+    db: Session = Depends(get_db),
+    _rate_limit: None = _cancel_rate_limit,
+):
+    invitation = invitation_service.cancel_invitation(
+        db,
+        invitation_id=invitation_id,
+        organization_id=context.organization.id,
+        actor=context.user,
+    )
+    db.commit()
+
+    return ok({
+        "invitation_id": invitation.id,
+        "status": "cancelled",
+        "message_ar": "تم إلغاء الدعوة بنجاح.",
+        "message_en": "Invitation has been cancelled successfully.",
+    })
 
 
 @router.put("/{user_id}")
@@ -238,6 +404,7 @@ def update_organization_user(
         action = "membership_reactivated"
     _audit(db, context.user.id, action, user_id,
            {"organization_id": context.organization.id, "stores": new_grants,
-            "organization_role": body.organization_role, "is_active": body.is_active})
+            "organization_role": body.organization_role, "is_active": body.is_active},
+           organization_id=context.organization.id)
     db.commit()
     return ok({"updated": True, "sessions_revoked": True})
