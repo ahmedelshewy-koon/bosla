@@ -9,7 +9,6 @@ import { ErrorState } from '@/components/common/States';
 import { toast } from '@/components/common/Toast';
 import { CustomIntegrationCard } from '@/components/integrations/CustomIntegrationCard';
 import { CustomIntegrationModal } from '@/components/integrations/CustomIntegrationModal';
-import { Ga4Card } from '@/components/integrations/Ga4Card';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { useSelectedTenant } from '@/stores/tenantContext';
@@ -30,7 +29,6 @@ export default function IntegrationsPage() {
   const [editing, setEditing] = useState<IntegrationRow | null>(null);
 
   const query = useQuery({ queryKey: ['integrations'], queryFn: () => integrationsApi.list() });
-  const ga4Query = useQuery({ queryKey: ['ga4-status'], queryFn: () => integrationsApi.ga4Status() });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['integrations'] });
 
   const save = useMutation({
@@ -91,8 +89,7 @@ export default function IntegrationsPage() {
           )}
         </div>
 
-        <div className="relative mt-6 grid grid-cols-2 gap-3">
-          <Stat value={String(customRows.length + (ga4Query.data?.enabled ? 1 : 0))} label={t('pages:integrations.stats.connected')} />
+        <div className="relative mt-6 grid grid-cols-1 gap-3 sm:w-56">
           <Stat value={String(customRows.length)} label={t('pages:integrations.stats.custom')} />
         </div>
       </section>
@@ -103,7 +100,7 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      {(query.isLoading || ga4Query.isLoading) && (
+      {query.isLoading && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <div key={index} className="skeleton h-52" />
@@ -111,42 +108,42 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      {(query.isError || ga4Query.isError) && (
-        <ErrorState
-          onRetry={() => {
-            void query.refetch();
-            void ga4Query.refetch();
-          }}
-        />
+      {query.isError && (
+        <ErrorState onRetry={() => void query.refetch()} />
       )}
 
-      {query.data && ga4Query.data && (
+      {query.data && (
         <section className="space-y-3">
           <SectionHeading
             icon={Link2}
             title={t('pages:integrations.connectedTitle')}
             subtitle={t('pages:integrations.connectedSubtitle')}
           />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Ga4Card status={ga4Query.data} isAdmin={isAdmin} />
-            {customRows.map((row) => (
-              <CustomIntegrationCard
-                key={row.provider}
-                row={row}
-                isAdmin={isAdmin}
-                deleting={remove.isPending && remove.variables === row.provider}
-                onEdit={() => {
-                  setEditing(row);
-                  setModalOpen(true);
-                }}
-                onDelete={() => {
-                  if (window.confirm(t('pages:integrations.custom.deleteConfirm', { name: row.display_name }))) {
-                    remove.mutate(row.provider);
-                  }
-                }}
-              />
-            ))}
-          </div>
+          {customRows.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {customRows.map((row) => (
+                <CustomIntegrationCard
+                  key={row.provider}
+                  row={row}
+                  isAdmin={isAdmin}
+                  deleting={remove.isPending && remove.variables === row.provider}
+                  onEdit={() => {
+                    setEditing(row);
+                    setModalOpen(true);
+                  }}
+                  onDelete={() => {
+                    if (window.confirm(t('pages:integrations.custom.deleteConfirm', { name: row.display_name }))) {
+                      remove.mutate(row.provider);
+                    }
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="card py-12 text-center text-sm text-text-muted">
+              {t('pages:integrations.noConnections')}
+            </div>
+          )}
         </section>
       )}
 

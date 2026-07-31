@@ -184,7 +184,8 @@
     "addCustom": "Add API connection",
     "connectedTitle": "Your connections",
     "connectedSubtitle": "Integrations you configured and can manage here.",
-    "stats": { "connected": "Configured", "custom": "Custom APIs" },
+    "noConnections": "No API connections yet. Add one to get started.",
+    "stats": { "custom": "Custom APIs" },
     "categories": {
       "analytics": "Analytics",
       "ecommerce": "Ecommerce",

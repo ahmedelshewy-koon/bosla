@@ -306,7 +306,8 @@
     "addCustom": "إضافة ربط API",
     "connectedTitle": "اتصالاتك",
     "connectedSubtitle": "التكاملات التي أعددتها ويمكنك إدارتها من هنا.",
-    "stats": { "connected": "اتصال مُعد", "custom": "API مخصص" },
+    "noConnections": "لا يوجد أي ربط API حتى الآن. أضف واحد للبدء.",
+    "stats": { "custom": "API مخصص" },
     "categories": {
       "analytics": "تحليلات",
       "ecommerce": "متاجر إلكترونية",
