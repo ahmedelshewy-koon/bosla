@@ -117,6 +117,19 @@ def demo() -> int:
     return 0
 
 
+def bootstrap_tenant() -> int:
+    from app.services.tenant_bootstrap import bootstrap_default_tenant
+
+    with SessionLocal() as db:
+        organization, store, membership = bootstrap_default_tenant(db)
+    print(
+        "[OK] tenant bootstrap ready: "
+        f"organization_id={organization.id}, store_id={store.id}, "
+        f"membership_id={membership.id}"
+    )
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Operational commands (Track I).
 # --------------------------------------------------------------------------- #
@@ -257,7 +270,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("seed", "demo", "createdb"):
+    for name in ("seed", "demo", "createdb", "bootstrap-tenant"):
         sub.add_parser(name)
 
     p = sub.add_parser("cleanup-sessions")
@@ -277,7 +290,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 # Setup commands take no args; operational ones take the parsed namespace.
-_NOARG = {"seed": seed, "demo": demo, "createdb": createdb}
+_NOARG = {
+    "seed": seed,
+    "demo": demo,
+    "createdb": createdb,
+    "bootstrap-tenant": bootstrap_tenant,
+}
 _OPS = {
     "cleanup-sessions": cleanup_sessions,
     "cleanup-jobs": cleanup_jobs,

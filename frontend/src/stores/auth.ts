@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { authApi } from '@/api/endpoints';
 import type { User } from '@/types';
+import { useTenantContextStore } from '@/stores/tenantContext';
 
 /**
  * Authentication state — memory only, by design.
@@ -12,7 +13,7 @@ import type { User } from '@/types';
  * localStorage/sessionStorage/IndexedDB. Reloading the page starts in
  * `restoring` and attempts a cookie-based refresh to re-establish the session.
  */
-export type AuthStatus = 'restoring' | 'authenticated' | 'anonymous';
+type AuthStatus = 'restoring' | 'authenticated' | 'anonymous';
 
 interface AuthState {
   accessToken: string | null;
@@ -24,6 +25,7 @@ interface AuthState {
   /** Rotate the refresh cookie and return a fresh access token (or null). */
   refresh: () => Promise<string | null>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<User>;
   /** Drop to anonymous without a server call (e.g. after refresh failure). */
   clearSession: () => void;
 }
@@ -38,12 +40,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   login: async (email, password) => {
     const { tokens, user } = await authApi.login(email, password);
+    useTenantContextStore.getState().ensureDefault(user);
     set({ accessToken: tokens.access_token, user, status: 'authenticated' });
   },
 
   restore: async () => {
     try {
       const data = await authApi.refresh();
+      useTenantContextStore.getState().ensureDefault(data.user);
       set({ accessToken: data.access_token, user: data.user, status: 'authenticated' });
     } catch {
       set({ accessToken: null, user: null, status: 'anonymous' });
@@ -53,12 +57,20 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   refresh: async () => {
     try {
       const data = await authApi.refresh();
+      useTenantContextStore.getState().ensureDefault(data.user);
       set({ accessToken: data.access_token, user: data.user, status: 'authenticated' });
       return data.access_token;
     } catch {
       get().clearSession();
       return null;
     }
+  },
+
+  refreshUser: async () => {
+    const user = await authApi.me();
+    useTenantContextStore.getState().ensureDefault(user);
+    set({ user });
+    return user;
   },
 
   logout: async () => {
@@ -70,5 +82,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     get().clearSession();
   },
 
-  clearSession: () => set({ accessToken: null, user: null, status: 'anonymous' }),
+  clearSession: () => {
+    const userId = get().user?.id;
+    if (userId) useTenantContextStore.getState().clearUser(userId);
+    set({ accessToken: null, user: null, status: 'anonymous' });
+  },
 }));

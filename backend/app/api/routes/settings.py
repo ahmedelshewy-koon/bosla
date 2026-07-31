@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_admin, require_analyst
+from app.api.deps import get_current_user, require_store_admin
 from app.core.config import settings as app_settings
 from app.core.constants import OrderStatus
 from app.core.exceptions import NotFoundError
@@ -39,7 +39,7 @@ def list_status_mappings(db: Session = Depends(get_db), user: User = Depends(get
 
 @router.post("/status-mappings")
 def upsert_status_mapping(body: StatusMappingRequest, db: Session = Depends(get_db),
-                          user: User = Depends(require_admin)):
+                          user: User = Depends(require_store_admin)):
     existing = db.execute(
         select(StatusMapping).where(StatusMapping.original_value == body.original_value)
     ).scalar_one_or_none()
@@ -53,7 +53,7 @@ def upsert_status_mapping(body: StatusMappingRequest, db: Session = Depends(get_
 
 
 @router.delete("/status-mappings/{mapping_id}")
-def delete_status_mapping(mapping_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_status_mapping(mapping_id: int, db: Session = Depends(get_db), user: User = Depends(require_store_admin)):
     row = db.get(StatusMapping, mapping_id)
     if not row:
         raise NotFoundError("لم يتم العثور على التعيين.", "Mapping not found.")
@@ -71,7 +71,7 @@ def list_templates(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 @router.post("/mapping-templates")
 def create_template(body: MappingTemplateRequest, db: Session = Depends(get_db),
-                    user: User = Depends(require_analyst)):
+                    user: User = Depends(require_store_admin)):
     existing = db.execute(select(MappingTemplate).where(MappingTemplate.name == body.name)).scalar_one_or_none()
     if existing:
         existing.column_mapping = body.column_mapping
@@ -83,7 +83,7 @@ def create_template(body: MappingTemplateRequest, db: Session = Depends(get_db),
 
 
 @router.delete("/mapping-templates/{template_id}")
-def delete_template(template_id: int, db: Session = Depends(get_db), user: User = Depends(require_analyst)):
+def delete_template(template_id: int, db: Session = Depends(get_db), user: User = Depends(require_store_admin)):
     row = db.get(MappingTemplate, template_id)
     if not row:
         raise NotFoundError("لم يتم العثور على القالب.", "Template not found.")
@@ -100,7 +100,7 @@ def list_employees(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 
 @router.post("/employees")
-def create_employee(body: EmployeeRequest, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def create_employee(body: EmployeeRequest, db: Session = Depends(get_db), user: User = Depends(require_store_admin)):
     existing = db.execute(select(Employee).where(Employee.name == body.name)).scalar_one_or_none()
     if not existing:
         existing = Employee(name=body.name)
@@ -110,7 +110,7 @@ def create_employee(body: EmployeeRequest, db: Session = Depends(get_db), user: 
 
 
 @router.delete("/employees/{employee_id}")
-def delete_employee(employee_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_employee(employee_id: int, db: Session = Depends(get_db), user: User = Depends(require_store_admin)):
     row = db.get(Employee, employee_id)
     if not row:
         raise NotFoundError("لم يتم العثور على الموظف.", "Employee not found.")

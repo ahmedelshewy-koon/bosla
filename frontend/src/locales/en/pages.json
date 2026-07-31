@@ -14,6 +14,7 @@
   },
   "users": {
     "title": "User Management",
+    "subtitle": "Manage accounts and choose each user's access level.",
     "listTitle": "Users",
     "addUser": "Add user",
     "editUser": "Edit user",
@@ -41,7 +42,14 @@
     "updatedSuccess": "User updated.",
     "resetSuccess": "Password reset. The user's sessions were revoked.",
     "revokedSuccess": "Sessions revoked.",
-    "roles": { "admin": "Admin", "analyst": "Analyst", "viewer": "Viewer" }
+    "totalUsers": "Total users",
+    "activeUsers": "Active users",
+    "adminUsers": "Admins",
+    "adminRoleHint": "Can manage users, data, and settings.",
+    "viewerRoleHint": "Can only view data and reports without making changes.",
+    "readOnlyNotice": "You are in view-only mode. You can review data without adding, editing, or deleting.",
+    "viewOnly": "View only",
+    "roles": { "admin": "Admin", "analyst": "Viewer", "viewer": "Viewer" }
   },
   "upload": {
     "title": "Upload Sales File", "dropzone": "Drag a file here or click to browse", "browse": "Choose file",
@@ -150,30 +158,97 @@
   "settings": {
     "title": "Settings", "currency": "Currency", "timezone": "Timezone", "statusMapping": "Order Status Mapping",
     "mappingTemplates": "Column Mapping Templates", "originalValue": "Original Value", "normalizedStatus": "Normalized Status", "addMapping": "Add Mapping",
-    "employees": "Employees", "employeeName": "Employee name", "addEmployee": "Add employee"
+    "employees": "Employees", "employeeName": "Employee name", "addEmployee": "Add employee",
+    "tenants": {
+      "title": "Organizations, stores, and memberships",
+      "subtitle": "Manage tenant access. Sales analytics are not store-scoped in this phase.",
+      "organizationName": "Organization name", "storeName": "Store name", "slug": "Slug",
+      "domain": "Domain", "timezone": "IANA timezone", "currency": "ISO currency",
+      "createOrganization": "Create organization", "createStore": "Create store",
+      "stores": "Stores", "memberships": "Memberships", "userId": "Existing user ID",
+      "role": "Tenant role", "addMembership": "Add membership",
+      "roles": { "admin": "Admin", "viewer": "Viewer" },
+      "active": "Active", "inactive": "Inactive", "activate": "Activate", "deactivate": "Deactivate", "edit": "Edit",
+      "loading": "Loading…", "error": "Could not load tenant settings.", "saveError": "The change could not be saved.",
+      "emptyOrganizations": "No organizations are available.", "emptyStores": "No stores yet.", "emptyMemberships": "No memberships yet.",
+      "inactiveOrganizationNotice": "Activate this organization before using its stores or memberships.",
+      "confirmDeactivateOrganization": "Deactivate this organization? Its stores will become unavailable.",
+      "confirmDeactivateStore": "Deactivate this store?",
+      "confirmDeactivateMembership": "Deactivate this membership?"
+    }
   },
   "integrations": {
     "title": "Integrations",
-    "subtitle": "Connect third-party tools to Bawsala. Only Google Analytics 4 is fully connected in this phase — the rest are coming soon.",
-    "categories": { "analytics": "Analytics", "messaging": "Messaging" },
+    "subtitle": "Connect Bawsala to your favorite tools or add any custom REST API from one place.",
+    "heroBadge": "Connections & automation hub",
+    "addCustom": "Add API connection",
+    "connectedTitle": "Your connections",
+    "connectedSubtitle": "Integrations you configured and can manage here.",
+    "noConnections": "No API connections yet. Add one to get started.",
+    "stats": { "custom": "Custom APIs" },
+    "categories": {
+      "analytics": "Analytics",
+      "ecommerce": "Ecommerce",
+      "marketing": "Marketing",
+      "messaging": "Messaging",
+      "payments": "Payments",
+      "productivity": "Productivity",
+      "developer": "Developer tools"
+    },
+    "auth": { "none": "No authentication", "bearer": "Bearer Token", "api_key": "API Key" },
     "comingSoonHint": "This integration is not available yet. No account is connected and no data is shared.",
     "viewOnlyHint": "Only admins can configure, test, or disconnect integrations.",
     "lastTested": "Last tested",
     "lastUpdated": "Last updated",
     "lastError": "Last error",
-    "actions": { "test": "Test configuration", "disconnect": "Disconnect" },
+    "actions": {
+      "test": "Test configuration",
+      "disconnect": "Disconnect"
+    },
+    "custom": {
+      "addTitle": "Add API connection",
+      "editTitle": "Edit API connection",
+      "name": "Integration name",
+      "description": "Short description",
+      "baseUrl": "Base API URL",
+      "method": "Request method",
+      "endpointPath": "Endpoint path",
+      "category": "Category",
+      "authType": "Authentication",
+      "headerName": "Header name",
+      "secret": "API key or access token",
+      "replaceSecret": "New secret (optional)",
+      "securityHint": "The secret is encrypted on the server and is never shown again.",
+      "tabs": { "params": "Params", "auth": "Authorization", "headers": "Headers", "body": "Body" },
+      "key": "Key",
+      "value": "Value",
+      "addParam": "Add parameter",
+      "addHeader": "Add header",
+      "bodyHint": "Enter a valid JSON request body.",
+      "send": "Send",
+      "testApi": "Test API",
+      "sending": "Sending",
+      "response": "Response",
+      "responsePlaceholder": "Select Send to test the request and inspect the response here.",
+      "waitingResponse": "Waiting for the server response...",
+      "emptyResponse": "The response has no content.",
+      "failed": "Failed",
+      "truncated": "The large response was truncated to protect the system.",
+      "invalidJson": "The request body is not valid JSON.",
+      "requiredFields": "Enter the integration name and API URL first.",
+      "testRequired": "Test the API successfully before saving the connection.",
+      "testBeforeSave": "Test the API before saving.",
+      "connectionVerified": "API connection verified.",
+      "configured": "Configured",
+      "created": "API connection added.",
+      "updated": "API connection updated.",
+      "deleted": "API connection deleted.",
+      "deleteConfirm": "Delete the “{{name}}” integration?"
+    },
     "providers": {
       "ga4": {
         "name": "Google Analytics 4",
         "description": "Reads analytics data from the Ish7an store's website via Google's API — Bawsala does not track itself."
-      },
-      "google_search_console": {
-        "name": "Google Search Console",
-        "description": "Search performance and indexing insights for the public site."
-      },
-      "whatsapp": {
-        "name": "WhatsApp Business Cloud API",
-        "description": "Send order and support messages to customers over WhatsApp."
       }
     },
     "ga4": {
@@ -183,12 +258,15 @@
       "connectError": "Could not connect the Google account.",
       "propertySelectedSuccess": "GA4 property selected. Site Analytics is now ready.",
       "disconnectedSuccess": "Google Analytics 4 disconnected.",
+      "disconnectConfirm": "Disconnect Google Analytics 4? You'll need to reconnect and select a property again.",
       "selectPropertyHint": "Choose the GA4 property for ish7an.kounworld.com — the suggested match is highlighted.",
       "noProperties": "No GA4 properties were found on this Google account.",
       "suggested": "Suggested",
       "confirmProperty": "Use this property",
+      "changeProperty": "Change property",
       "googleAccount": "Google account",
       "siteDomain": "Site domain",
+      "propertyName": "Property name",
       "propertyId": "Property ID",
       "lastSync": "Last sync",
       "testMessages": {
@@ -211,11 +289,12 @@
     },
     "sections": {
       "acquisition": "Acquisition (Source / Medium)", "campaigns": "Campaigns", "countries": "Countries",
-      "devices": "Devices", "topPages": "Top Pages", "topProducts": "Top Products",
+      "devices": "Devices", "topPages": "Top Pages", "landingPages": "Landing Pages",
+      "dailyTrend": "Daily Trend", "transactions": "Transactions", "topProducts": "Top Products",
       "funnel": "Ecommerce Funnel", "reconciliation": "Order Reconciliation (GA4 vs. Bawsala)"
     },
     "dims": {
-      "sourceMedium": "Source / Medium", "campaign": "Campaign", "page": "Page",
+      "sourceMedium": "Source / Medium", "campaign": "Campaign", "page": "Page", "landingPage": "Landing Page",
       "itemsViewed": "Items Viewed", "itemsPurchased": "Items Purchased"
     },
     "funnel": {

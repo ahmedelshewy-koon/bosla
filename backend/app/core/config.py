@@ -89,6 +89,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_EXPORT_PER_MINUTE: int = 12
     RATE_LIMIT_HEAVY_QUERY_PER_MINUTE: int = 60
     RATE_LIMIT_ADMIN_ACTIONS_PER_MINUTE: int = 20
+    RATE_LIMIT_INVITATION_CREATE_PER_MINUTE: int = 20
+    RATE_LIMIT_INVITATION_RESEND_PER_MINUTE: int = 20
+    RATE_LIMIT_INVITATION_CANCEL_PER_MINUTE: int = 20
 
     # --- Bootstrap admin ---
     FIRST_ADMIN_EMAIL: str = "admin@bosla.local"
@@ -102,15 +105,17 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     GOOGLE_OAUTH_CLIENT_SECRET: str = ""
     GOOGLE_OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/integrations/ga4/oauth/callback"
-    # Encryption key for the stored GA4 refresh token. Falls back to SECRET_KEY
-    # when unset — same posture as refresh-session hashing (see auth_service.py):
-    # rotating SECRET_KEY then also invalidates the stored Google connection,
-    # requiring reconnect. Set a dedicated key to decouple the two.
+    # A separate key is mandatory before OAuth can start. It must not reuse
+    # SECRET_KEY, so signing and credential encryption rotate independently.
     GA4_TOKEN_ENCRYPTION_KEY: str | None = None
     # Used only to *suggest* the right property during selection — never to
     # bypass explicit admin confirmation.
     ISH7AN_GA4_DOMAIN: str = "ish7an.kounworld.com"
     RATE_LIMIT_SITE_ANALYTICS_PER_MINUTE: int = 30
+    GA4_REPORT_CACHE_TTL_SECONDS: int = 300
+    GA4_REALTIME_CACHE_TTL_SECONDS: int = 15
+    # Phase 4 keeps every external connector unavailable by default.
+    EXTERNAL_CONNECTORS_ENABLED: bool = False
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod

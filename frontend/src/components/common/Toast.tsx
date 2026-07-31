@@ -16,7 +16,7 @@ interface ToastState {
 
 let counter = 0;
 
-export const useToastStore = create<ToastState>((set, get) => ({
+const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
   push: (kind, message) => {
     const id = ++counter;

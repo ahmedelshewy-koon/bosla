@@ -1,6 +1,13 @@
 import { del, get, getBlob, patch, post, postBlob, put } from '@/api/client';
 import type {
+  AuditEventDetail,
+  AuditEventFilters,
+  AuditEventRow,
+  AuditSummary,
   CountryRow,
+  CustomIntegrationPayload,
+  CustomIntegrationTestPayload,
+  CustomIntegrationTestResult,
   CustomerRow,
   DashboardKpis,
   EmployeeRow,
@@ -26,10 +33,15 @@ import type {
   SiteOverview,
   SitePurchasesRevenue,
   SiteReconciliation,
+  SecurityAlertFilters,
+  SecurityAlertRow,
   SiteRealtime,
   StatusRow,
   SuggestionRow,
   SuggestionStatus,
+  TenantMembership,
+  TenantOrganization,
+  TenantStore,
   TrendPoint,
   User,
   VendorRow,
@@ -111,7 +123,7 @@ export interface LifecycleOpts {
   cohort_scope?: 'global' | 'filtered';
 }
 
-export interface LifecycleSegmentStat {
+interface LifecycleSegmentStat {
   count: number;
   revenue?: number;
   percentage: number | null;
@@ -294,6 +306,49 @@ export const settingsApi = {
   deleteEmployee: (id: number) => del(`/settings/employees/${id}`),
 };
 
+// ---- Tenant foundation ----
+export const tenantsApi = {
+  organizations: () => get<TenantOrganization[]>('/organizations'),
+  createOrganization: (body: { name: string; slug: string }) =>
+    post<TenantOrganization>('/organizations', body),
+  updateOrganization: (id: number, body: { name?: string; slug?: string; is_active?: boolean }) =>
+    patch<TenantOrganization>(`/organizations/${id}`, body),
+  stores: (organizationId: number) =>
+    get<TenantStore[]>(`/organizations/${organizationId}/stores`),
+  createStore: (
+    organizationId: number,
+    body: {
+      name: string;
+      slug: string;
+      domain?: string | null;
+      company_name?: string | null;
+      image_url?: string | null;
+      api_url?: string | null;
+      member_user_ids?: number[];
+      platform?: TenantStore['platform'];
+      country?: string;
+      timezone: string;
+      currency: string;
+    },
+  ) => post<TenantStore>(`/organizations/${organizationId}/stores`, body),
+  updateStore: (
+    organizationId: number,
+    storeId: number,
+    body: Partial<Pick<TenantStore, 'name' | 'slug' | 'domain' | 'company_name' | 'image_url' | 'api_url' | 'platform' | 'country' | 'timezone' | 'currency' | 'is_active'>>,
+  ) => patch<TenantStore>(`/organizations/${organizationId}/stores/${storeId}`, body),
+  memberships: (organizationId: number) =>
+    get<TenantMembership[]>(`/organizations/${organizationId}/memberships`),
+  addMembership: (
+    organizationId: number,
+    body: { user_id: number; role: 'admin' | 'viewer'; is_active?: boolean },
+  ) => post<TenantMembership>(`/organizations/${organizationId}/memberships`, body),
+  updateMembership: (
+    organizationId: number,
+    membershipId: number,
+    body: { role?: 'admin' | 'viewer'; is_active?: boolean },
+  ) => patch<TenantMembership>(`/organizations/${organizationId}/memberships/${membershipId}`, body),
+};
+
 // ---- Users (admin) ----
 export interface AdminUserRow {
   id: number;
@@ -316,9 +371,14 @@ export interface UserSessionRow {
   active: boolean;
 }
 
+export type UsersListResponse = Paginated<AdminUserRow> & {
+  active_total: number;
+  admin_total: number;
+};
+
 export const usersApi = {
   list: (opts: { page?: number; page_size?: number; q?: string; role?: string; is_active?: boolean }) =>
-    get<Paginated<AdminUserRow>>('/users', clean(opts)),
+    get<UsersListResponse>('/users', clean(opts)),
   create: (body: { name: string; email: string; role: string; password: string; is_active?: boolean }) =>
     post<AdminUserRow>('/users', body),
   update: (id: number, body: { name?: string; email?: string; role?: string; is_active?: boolean }) =>
@@ -329,10 +389,58 @@ export const usersApi = {
   sessions: (id: number) => get<{ user_id: number; sessions: UserSessionRow[] }>(`/users/${id}/sessions`),
 };
 
+export interface StoreGrantInput { store_id: number; role: string }
+export interface OrganizationUserRow {
+  membership_id: number; id: number; name: string; email: string;
+  status: 'active' | 'inactive'; admin_type: 'global' | 'organization' | 'none';
+  organization_role: 'admin' | 'viewer';
+  stores: { store_id: number; store_name: string; role: string; is_active: boolean }[];
+  last_login_at: string | null; created_at: string; added_by: string | null;
+  invite_status: string; invitation_id?: number | null;
+}
+export const organizationUsersApi = {
+  list: (organizationId: number, opts: { page?: number; page_size?: number; q?: string; status?: string; store_id?: number }) =>
+    get<Paginated<OrganizationUserRow>>(`/organizations/${organizationId}/users`, clean(opts)),
+  create: (organizationId: number, body: { name: string; email: string; organization_role: string; stores: StoreGrantInput[] }) =>
+    post<{ id: number; created: boolean; invite_status: string; invitation_id?: number; activation_link?: string }>(`/organizations/${organizationId}/users`, body),
+  update: (organizationId: number, userId: number, body: { organization_role?: string; is_active?: boolean; stores?: StoreGrantInput[] }) =>
+    put<{ updated: boolean; sessions_revoked: boolean }>(`/organizations/${organizationId}/users/${userId}`, body),
+  resendInvitation: (organizationId: number, invitationId: number) =>
+    post<{ invitation_id: number; status: string; activation_link: string }>(`/organizations/${organizationId}/users/invitations/${invitationId}/resend`),
+  cancelInvitation: (organizationId: number, invitationId: number) =>
+    post<{ invitation_id: number; status: string }>(`/organizations/${organizationId}/users/invitations/${invitationId}/cancel`),
+};
+
+export interface InvitationCheckResult {
+  is_valid: boolean;
+  email?: string;
+  user_name?: string;
+  organization_name?: string;
+  expires_at?: string;
+  reason?: string;
+  message_ar?: string;
+  message_en?: string;
+}
+
+export const invitationsApi = {
+  checkToken: (token: string) => get<InvitationCheckResult>(`/auth/invitations/${token}`),
+  accept: (token: string, body: { password: string; password_confirmation?: string }) =>
+    post<{ activated: boolean; email: string; message_ar: string; message_en: string }>(`/auth/invitations/${token}/accept`, body),
+};
+
+
 // ---- Integrations ----
 export const integrationsApi = {
   list: () => get<IntegrationRow[]>('/integrations'),
   get: (provider: string) => get<IntegrationRow>(`/integrations/${provider}`),
+  createCustom: (body: CustomIntegrationPayload) =>
+    post<IntegrationRow>('/integrations/custom', body),
+  updateCustom: (provider: string, body: Partial<CustomIntegrationPayload>) =>
+    patch<IntegrationRow>(`/integrations/custom/${provider}`, body),
+  deleteCustom: (provider: string) =>
+    del<{ deleted: boolean }>(`/integrations/custom/${provider}`),
+  testCustom: (body: CustomIntegrationTestPayload) =>
+    post<CustomIntegrationTestResult>('/integrations/custom/test', body),
   ga4Status: () => get<Ga4Status>('/integrations/ga4/status'),
   startGa4Oauth: () => post<{ authorize_url: string }>('/integrations/ga4/oauth/start'),
   ga4Properties: () => get<Ga4Property[]>('/integrations/ga4/properties'),
@@ -351,6 +459,9 @@ export const siteAnalyticsApi = {
   geo: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/geo', clean(f)),
   devices: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/devices', clean(f)),
   pages: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/pages', clean(f)),
+  dailyTrend: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/daily-trend', clean(f)),
+  landingPages: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/landing-pages', clean(f)),
+  transactions: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/transactions', clean(f)),
   products: (f: SiteAnalyticsFilters) => get<Ga4Row[]>('/site-analytics/products', clean(f)),
   ecommerceFunnel: (f: SiteAnalyticsFilters) => get<FunnelStep[]>('/site-analytics/ecommerce-funnel', clean(f)),
   purchases: (f: SiteAnalyticsFilters) => get<SitePurchasesRevenue>('/site-analytics/purchases', clean(f)),
@@ -398,3 +509,38 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// ---- Phase 7: Audit Trail ----
+export interface AuditEventListResponse {
+  items: AuditEventRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export const auditEventsApi = {
+  list: (f: AuditEventFilters) => get<AuditEventListResponse>('/audit-events', clean(f)),
+  detail: (id: number) => get<AuditEventDetail>(`/audit-events/${id}`),
+  summary: (f: AuditEventFilters) => get<AuditSummary>('/audit-events/summary', clean(f)),
+  exportExcel: (f: AuditEventFilters) => getBlob('/audit-events/export.xlsx', clean(f)),
+  exportPdf: (f: AuditEventFilters) => getBlob('/audit-events/export.pdf', clean(f)),
+};
+
+// ---- Phase 7: Security Alerts ----
+export interface SecurityAlertListResponse {
+  items: SecurityAlertRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export const securityAlertsApi = {
+  list: (f: SecurityAlertFilters) => get<SecurityAlertListResponse>('/security-alerts', clean(f)),
+  detail: (id: number) => get<SecurityAlertRow>(`/security-alerts/${id}`),
+  openCount: () => get<{ open_count: number }>('/security-alerts/open-count'),
+  acknowledge: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/acknowledge`),
+  resolve: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/resolve`),
+  dismiss: (id: number) => post<{ id: number; status: string }>(`/security-alerts/${id}/dismiss`),
+};

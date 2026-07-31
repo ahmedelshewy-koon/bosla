@@ -21,8 +21,8 @@ parsing, validation, aggregation and analytics. The interface is fully **Arabic 
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | React 18 · TypeScript (strict) · Vite · Tailwind CSS · React Router · TanStack Query · Zustand · Axios · React Hook Form · Zod · Recharts · Lucide · date-fns · i18next |
-| **Backend** | Python 3.12 · FastAPI · Pandas · OpenPyXL · SQLAlchemy 2 · Pydantic v2 · Alembic · PostgreSQL · XlsxWriter · ReportLab (Arabic RTL PDF) · Pytest |
+| **Frontend** | React 18 · TypeScript (strict) · Vite · Tailwind CSS · React Router · TanStack Query · Zustand · Axios · Recharts · Lucide · i18next |
+| **Backend** | Python 3.12 · FastAPI · OpenPyXL · SQLAlchemy 2 · Pydantic v2 · Alembic · PostgreSQL · XlsxWriter · ReportLab (Arabic RTL PDF) · Pytest |
 | **Infra** | Docker · docker-compose · PostgreSQL 16 · nginx |
 
 ---

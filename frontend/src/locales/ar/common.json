@@ -6,6 +6,7 @@
   },
   "nav": {
     "dashboard": "لوحة المبيعات",
+    "stores": "متاجري",
     "upload": "رفع ملف المبيعات",
     "orders": "الطلبات",
     "analytics": "التحليلات",
@@ -23,7 +24,9 @@
     "reports": "التقارير",
     "users": "المستخدمون",
     "settings": "الإعدادات",
-    "integrations": "التكاملات"
+    "integrations": "التكاملات",
+    "auditTrail": "سجل التدقيق",
+    "securityAlerts": "التنبيهات الأمنية"
   },
   "actions": {
     "filters": "الفلاتر",
@@ -59,6 +62,7 @@
     "empty": "لا يوجد محتوى"
   },
   "theme": { "light": "الوضع الفاتح", "dark": "الوضع الداكن" },
+  "storeSelector": { "label": "المتجر النشط", "empty": "لا يوجد متجر نشط" },
   "currency": "⃁",
   "common": {
     "total": "الإجمالي",

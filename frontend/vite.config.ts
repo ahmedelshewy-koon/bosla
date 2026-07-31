@@ -4,8 +4,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // Existing connector unit tests exercise the preserved implementation.
+  // Runtime builds keep the Phase 4 feature flag closed unless explicitly set.
+  define: mode === 'test'
+    ? { 'import.meta.env.VITE_EXTERNAL_CONNECTORS_ENABLED': JSON.stringify('true') }
+    : undefined,
   resolve: {
     alias: { '@': path.resolve(__dirname, './src') },
   },
@@ -23,4 +28,4 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
   },
-});
+}));

@@ -73,6 +73,129 @@ def test_upgrade_from_previous_revision_keeps_data(db_url):
     assert "product_suggestion_actions" in tables
 
 
+def test_upgrade_from_0015_to_head_keeps_user(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0015_two_role_permissions")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'admin@example.com', 'x', 'admin', 1)"
+            )
+        )
+    engine.dispose()
+
+
+def test_upgrade_from_0016_backfills_default_store(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0016_tenant_foundation")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        user_id = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'phase2@example.com', 'x', 'admin', 1)"
+            )
+        ).lastrowid
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Default', 'default', 1)"
+            )
+        ).lastrowid
+        store_id = conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', 1)"
+            ),
+            {"organization_id": organization_id},
+        ).lastrowid
+        conn.execute(
+            text(
+                "INSERT INTO organization_memberships "
+                "(organization_id, user_id, role, is_active) "
+                "VALUES (:organization_id, :user_id, 'admin', 1)"
+            ),
+            {"organization_id": organization_id, "user_id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO status_mappings "
+                "(original_value, normalized_status) VALUES ('paid', 'COMPLETED')"
+            )
+        )
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT store_id FROM status_mappings WHERE original_value='paid'")
+        ).scalar_one()
+        revision = conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+    engine.dispose()
+    assert row == store_id
+    assert revision == "0023_store_settings"
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert {
+            "organizations",
+            "stores",
+            "organization_memberships",
+        } <= set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_upgrade_from_0017_adds_ga4_oauth_hardening(db_url):
+    cfg = _alembic_config(db_url)
+    command.upgrade(cfg, "0017_store_data_isolation")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Default', 'default', 1)"
+            )
+        ).lastrowid
+        conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', 'UTC', 'USD', 1)"
+            ),
+            {"organization_id": organization_id},
+        )
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        integration_columns = {
+            column["name"] for column in inspect(conn).get_columns("integrations")
+        }
+        state_columns = {
+            column["name"] for column in inspect(conn).get_columns("oauth_states")
+        }
+        revision = conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+    engine.dispose()
+    assert {"google_subject_id", "ga4_property_name"} <= integration_columns
+    assert "redirect_uri_hash" in state_columns
+    assert revision == "0023_store_settings"
+
+
 def test_no_schema_drift_between_head_and_metadata(db_url):
     command.upgrade(_alembic_config(db_url), "head")
 

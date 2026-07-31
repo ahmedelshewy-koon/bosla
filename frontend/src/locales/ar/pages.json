@@ -14,6 +14,7 @@
   },
   "users": {
     "title": "إدارة المستخدمين",
+    "subtitle": "إدارة الحسابات وتحديد صلاحية كل مستخدم.",
     "listTitle": "المستخدمون",
     "addUser": "إضافة مستخدم",
     "editUser": "تعديل المستخدم",
@@ -41,7 +42,14 @@
     "updatedSuccess": "تم تحديث المستخدم.",
     "resetSuccess": "تمت إعادة تعيين كلمة المرور وإنهاء جلسات المستخدم.",
     "revokedSuccess": "تم إنهاء الجلسات.",
-    "roles": { "admin": "مدير", "analyst": "محلل", "viewer": "مشاهد" }
+    "totalUsers": "إجمالي المستخدمين",
+    "activeUsers": "المستخدمون النشطون",
+    "adminUsers": "المديرون",
+    "adminRoleHint": "يستطيع إدارة المستخدمين والبيانات والإعدادات.",
+    "viewerRoleHint": "يستطيع مشاهدة البيانات والتقارير فقط دون تعديل.",
+    "readOnlyNotice": "أنت تستخدم وضع المشاهدة فقط. يمكنك الاطلاع على البيانات دون إضافة أو تعديل أو حذف.",
+    "viewOnly": "عرض فقط",
+    "roles": { "admin": "مدير", "analyst": "مشاهد", "viewer": "مشاهد" }
   },
   "upload": {
     "title": "رفع ملف المبيعات",
@@ -272,30 +280,97 @@
     "addMapping": "إضافة تعيين",
     "employees": "الموظفون",
     "employeeName": "اسم الموظف",
-    "addEmployee": "إضافة موظف"
+    "addEmployee": "إضافة موظف",
+    "tenants": {
+      "title": "المنظمات والمتاجر والعضويات",
+      "subtitle": "إدارة وصول المستأجرين. تحليلات المبيعات غير مرتبطة بالمتجر في هذه المرحلة.",
+      "organizationName": "اسم المنظمة", "storeName": "اسم المتجر", "slug": "المعرّف",
+      "domain": "النطاق", "timezone": "المنطقة الزمنية IANA", "currency": "العملة ISO",
+      "createOrganization": "إنشاء منظمة", "createStore": "إنشاء متجر",
+      "stores": "المتاجر", "memberships": "العضويات", "userId": "معرّف المستخدم الحالي",
+      "role": "الدور داخل المنظمة", "addMembership": "إضافة عضوية",
+      "roles": { "admin": "مدير", "viewer": "مشاهد" },
+      "active": "نشط", "inactive": "غير نشط", "activate": "تفعيل", "deactivate": "تعطيل", "edit": "تعديل",
+      "loading": "جارٍ التحميل…", "error": "تعذر تحميل إعدادات المستأجر.", "saveError": "تعذر حفظ التغيير.",
+      "emptyOrganizations": "لا توجد منظمات متاحة.", "emptyStores": "لا توجد متاجر بعد.", "emptyMemberships": "لا توجد عضويات بعد.",
+      "inactiveOrganizationNotice": "فعّل المنظمة قبل استخدام متاجرها أو عضوياتها.",
+      "confirmDeactivateOrganization": "هل تريد تعطيل المنظمة؟ ستصبح متاجرها غير متاحة.",
+      "confirmDeactivateStore": "هل تريد تعطيل المتجر؟",
+      "confirmDeactivateMembership": "هل تريد تعطيل العضوية؟"
+    }
   },
   "integrations": {
     "title": "التكاملات",
-    "subtitle": "اربط أدوات خارجية ببوصلة. في هذه المرحلة تم تفعيل Google Analytics 4 بالكامل فقط — باقي التكاملات قريبًا.",
-    "categories": { "analytics": "تحليلات", "messaging": "مراسلة" },
+    "subtitle": "اربط بوصلة بأدواتك المفضلة أو أضف أي REST API مخصص من مكان واحد.",
+    "heroBadge": "مركز الربط والأتمتة",
+    "addCustom": "إضافة ربط API",
+    "connectedTitle": "اتصالاتك",
+    "connectedSubtitle": "التكاملات التي أعددتها ويمكنك إدارتها من هنا.",
+    "noConnections": "لا يوجد أي ربط API حتى الآن. أضف واحد للبدء.",
+    "stats": { "custom": "API مخصص" },
+    "categories": {
+      "analytics": "تحليلات",
+      "ecommerce": "متاجر إلكترونية",
+      "marketing": "تسويق",
+      "messaging": "مراسلة",
+      "payments": "مدفوعات",
+      "productivity": "إنتاجية",
+      "developer": "أدوات المطورين"
+    },
+    "auth": { "none": "بدون مصادقة", "bearer": "Bearer Token", "api_key": "API Key" },
     "comingSoonHint": "هذا التكامل غير متاح بعد. لا يوجد حساب متصل ولا تتم مشاركة أي بيانات.",
     "viewOnlyHint": "المدراء فقط يمكنهم إعداد التكاملات أو اختبارها أو فصلها.",
     "lastTested": "آخر اختبار",
     "lastUpdated": "آخر تحديث",
     "lastError": "آخر خطأ",
-    "actions": { "test": "اختبار الإعداد", "disconnect": "فصل التكامل" },
+    "actions": {
+      "test": "اختبار الإعداد",
+      "disconnect": "فصل التكامل"
+    },
+    "custom": {
+      "addTitle": "إضافة ربط API",
+      "editTitle": "تعديل ربط API",
+      "name": "اسم التكامل",
+      "description": "وصف مختصر",
+      "baseUrl": "رابط الـ API الأساسي",
+      "method": "طريقة الطلب",
+      "endpointPath": "مسار الطلب",
+      "category": "التصنيف",
+      "authType": "طريقة المصادقة",
+      "headerName": "اسم Header",
+      "secret": "مفتاح API أو رمز الوصول",
+      "replaceSecret": "مفتاح جديد (اختياري)",
+      "securityHint": "يتم تشفير المفتاح داخل الخادم ولا يظهر مرة أخرى في الواجهة.",
+      "tabs": { "params": "Params", "auth": "Authorization", "headers": "Headers", "body": "Body" },
+      "key": "المفتاح",
+      "value": "القيمة",
+      "addParam": "إضافة Parameter",
+      "addHeader": "إضافة Header",
+      "bodyHint": "اكتب محتوى الطلب بصيغة JSON صحيحة.",
+      "send": "إرسال",
+      "testApi": "اختبار API",
+      "sending": "جارٍ الإرسال",
+      "response": "الاستجابة",
+      "responsePlaceholder": "اضغط «إرسال» لاختبار الطلب ومشاهدة الاستجابة هنا.",
+      "waitingResponse": "في انتظار استجابة الخادم...",
+      "emptyResponse": "الاستجابة بدون محتوى.",
+      "failed": "فشل",
+      "truncated": "تم اختصار الاستجابة الكبيرة لحماية النظام.",
+      "invalidJson": "محتوى Body ليس JSON صحيحًا.",
+      "requiredFields": "أدخل اسم التكامل ورابط الـ API أولًا.",
+      "testRequired": "اختبر اتصال الـ API بنجاح قبل حفظ الربط.",
+      "testBeforeSave": "اختبر اتصال الـ API قبل الحفظ.",
+      "connectionVerified": "تم التحقق من اتصال الـ API.",
+      "configured": "مُعد",
+      "created": "تمت إضافة ربط الـ API.",
+      "updated": "تم تحديث ربط الـ API.",
+      "deleted": "تم حذف ربط الـ API.",
+      "deleteConfirm": "هل تريد حذف تكامل «{{name}}»؟"
+    },
     "providers": {
       "ga4": {
         "name": "Google Analytics 4",
         "description": "يقرأ بيانات التحليلات من موقع متجر Ish7an عبر واجهة Google — بوصلة لا تتتبع نفسها."
-      },
-      "google_search_console": {
-        "name": "Google Search Console",
-        "description": "بيانات أداء البحث والفهرسة للموقع العام."
-      },
-      "whatsapp": {
-        "name": "WhatsApp Business Cloud API",
-        "description": "إرسال رسائل الطلبات والدعم للعملاء عبر واتساب."
       }
     },
     "ga4": {
@@ -305,12 +380,15 @@
       "connectError": "تعذر ربط حساب Google.",
       "propertySelectedSuccess": "تم اختيار خاصية GA4. تحليلات الموقع جاهزة الآن.",
       "disconnectedSuccess": "تم فصل Google Analytics 4.",
+      "disconnectConfirm": "هل تريد مسح تكامل Google Analytics 4؟ هتحتاج تعيد الربط واختيار الخاصية (Property) من جديد.",
       "selectPropertyHint": "اختر خاصية GA4 الخاصة بـ ish7an.kounworld.com — الخيار المقترح مُميّز.",
       "noProperties": "لم يتم العثور على أي خاصية GA4 في حساب Google هذا.",
       "suggested": "مقترح",
       "confirmProperty": "استخدام هذه الخاصية",
+      "changeProperty": "تغيير الخاصية",
       "googleAccount": "حساب Google",
       "siteDomain": "نطاق الموقع",
+      "propertyName": "اسم الخاصية",
       "propertyId": "معرّف الخاصية",
       "lastSync": "آخر مزامنة",
       "testMessages": {
@@ -333,11 +411,12 @@
     },
     "sections": {
       "acquisition": "الاكتساب (المصدر / الوسيط)", "campaigns": "الحملات", "countries": "الدول",
-      "devices": "الأجهزة", "topPages": "أهم الصفحات", "topProducts": "أهم المنتجات",
+      "devices": "الأجهزة", "topPages": "أهم الصفحات", "landingPages": "الصفحات المقصودة",
+      "dailyTrend": "الاتجاه اليومي", "transactions": "المعاملات", "topProducts": "أهم المنتجات",
       "funnel": "قمع التجارة الإلكترونية", "reconciliation": "مطابقة الطلبات (GA4 مقابل بوصلة)"
     },
     "dims": {
-      "sourceMedium": "المصدر / الوسيط", "campaign": "الحملة", "page": "الصفحة",
+      "sourceMedium": "المصدر / الوسيط", "campaign": "الحملة", "page": "الصفحة", "landingPage": "الصفحة المقصودة",
       "itemsViewed": "عناصر تمت مشاهدتها", "itemsPurchased": "عناصر تم شراؤها"
     },
     "funnel": {

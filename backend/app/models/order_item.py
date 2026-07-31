@@ -5,10 +5,10 @@ from app.database.types import JSONType
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class OrderItem(Base, TimestampMixin):
+class OrderItem(Base, TimestampMixin, StoreScopedMixin):
     """Order-item record — one per source product row within an order (section 13)."""
 
     __tablename__ = "order_items"

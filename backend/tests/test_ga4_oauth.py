@@ -9,6 +9,8 @@ All Google HTTP calls are monkeypatched on ``app.services.google_oauth_client``
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,8 +24,10 @@ from app.core.security import hash_password
 from app.database.session import Base, get_db
 from app.main import app
 from app.models.integration import Integration
+from app.models.audit_log import AuditLog
+from app.models.oauth_state import OAuthState
 from app.models.user import User
-from app.services import ga4_service
+from app.services import ga4_service, google_oauth_client
 from app.services.google_oauth_client import GoogleApiError
 
 PASSWORD = "Passw0rd!"
@@ -89,6 +93,47 @@ def _raise_google_error(status_code=400, payload=None):
     return _fn
 
 
+def test_google_client_retries_quota_throttling(monkeypatch):
+    request = google_oauth_client.httpx.Request("GET", "https://google.test")
+    responses = iter(
+        [
+            google_oauth_client.httpx.Response(
+                429,
+                headers={"Retry-After": "0"},
+                request=request,
+            ),
+            google_oauth_client.httpx.Response(
+                200,
+                json={"ok": True},
+                request=request,
+            ),
+        ]
+    )
+    calls = 0
+
+    class StubClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def request(self, *_args, **_kwargs):
+            nonlocal calls
+            calls += 1
+            return next(responses)
+
+    monkeypatch.setattr(google_oauth_client.httpx, "Client", StubClient)
+    monkeypatch.setattr(google_oauth_client.time, "sleep", lambda _delay: None)
+
+    response = google_oauth_client._request("GET", "https://google.test")
+    assert response.json() == {"ok": True}
+    assert calls == 2
+
+
 def _connect_ga4(db_session_factory, *, property_id="987654321", account_id="123456") -> None:
     """Directly seed a connected+selected-property GA4 row (bypasses OAuth
     plumbing) for tests that only care about report-adjacent behavior."""
@@ -118,8 +163,25 @@ def test_oauth_start_returns_authorize_url_with_state(client, monkeypatch):
     assert "client_id=test-client-id" in url
     assert "state=" in url
     assert "scope=" in url
+    scopes = parse_qs(urlparse(url).query)["scope"][0].split()
+    assert scopes == [
+        "openid",
+        "email",
+        "https://www.googleapis.com/auth/analytics.readonly",
+    ]
     # Never leaks the client secret into the (browser-bound) authorize URL query.
     assert "shhh-do-not-leak-me" not in url
+
+
+def test_oauth_start_fails_closed_when_credentials_are_missing(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "")
+    response = client.post(
+        "/api/integrations/ga4/oauth/start",
+        headers=_admin(client),
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "GA4_NOT_CONFIGURED"
 
 
 def test_oauth_start_is_admin_only(client):
@@ -171,6 +233,49 @@ def test_callback_rejects_reused_state(client, monkeypatch):
     assert "ga4=error&reason=ga4_invalid_state" in r2.headers["location"]
 
 
+def test_callback_rejects_expired_state(client, db_session_factory):
+    start = client.post(
+        "/api/integrations/ga4/oauth/start",
+        headers=_admin(client),
+    ).json()["data"]["authorize_url"]
+    state = parse_qs(urlparse(start).query)["state"][0]
+    with db_session_factory() as db:
+        oauth_state = db.execute(select(OAuthState)).scalar_one()
+        oauth_state.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+
+    response = client.get(
+        "/api/integrations/ga4/oauth/callback",
+        params={"code": "abc", "state": state},
+        follow_redirects=False,
+    )
+    assert "ga4=error&reason=ga4_state_expired" in response.headers["location"]
+
+
+def test_callback_rejects_redirect_uri_changed_after_start(
+    client, monkeypatch
+):
+    start = client.post(
+        "/api/integrations/ga4/oauth/start",
+        headers=_admin(client),
+    ).json()["data"]["authorize_url"]
+    state = parse_qs(urlparse(start).query)["state"][0]
+    monkeypatch.setattr(
+        settings,
+        "GOOGLE_OAUTH_REDIRECT_URI",
+        "http://localhost:9000/api/integrations/ga4/oauth/callback",
+    )
+    response = client.get(
+        "/api/integrations/ga4/oauth/callback",
+        params={"code": "abc", "state": state},
+        follow_redirects=False,
+    )
+    assert (
+        "ga4=error&reason=ga4_redirect_uri_mismatch"
+        in response.headers["location"]
+    )
+
+
 def test_callback_success_stores_encrypted_token_and_needs_property_selection(
     client, db_session_factory, monkeypatch
 ):
@@ -200,6 +305,14 @@ def test_callback_success_stores_encrypted_token_and_needs_property_selection(
         assert row.encrypted_refresh_token != FAKE_REFRESH_TOKEN
         assert FAKE_REFRESH_TOKEN not in row.encrypted_refresh_token
         assert encryption.decrypt(row.encrypted_refresh_token) == FAKE_REFRESH_TOKEN
+        audit_payloads = [
+            json.dumps(log.audit_metadata)
+            for log in db.execute(
+                select(AuditLog).where(AuditLog.action.like("ga4.%"))
+            ).scalars()
+        ]
+        assert audit_payloads
+        assert all(FAKE_REFRESH_TOKEN not in payload for payload in audit_payloads)
 
     status = client.get("/api/integrations/ga4/status", headers=admin).json()["data"]
     assert status["status"] == "needs_property_selection"

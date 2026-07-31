@@ -6,10 +6,10 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Te
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class DataQualityIssue(Base, TimestampMixin):
+class DataQualityIssue(Base, TimestampMixin, StoreScopedMixin):
     """A single data-quality finding on one field of one source row (section 17)."""
 
     __tablename__ = "data_quality_issues"

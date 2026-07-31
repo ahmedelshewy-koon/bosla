@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from sqlalchemy import String
+from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class Employee(Base, TimestampMixin):
+class Employee(Base, TimestampMixin, StoreScopedMixin):
     """Named staff member, selectable as a label on the shift-window report
     (analytics 'Employees' tab).
 
@@ -20,4 +20,8 @@ class Employee(Base, TimestampMixin):
     __tablename__ = "employees"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("store_id", "name", name="uq_employees_store_name"),
+    )

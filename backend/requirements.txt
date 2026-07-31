@@ -11,7 +11,6 @@ pydantic==2.10.3
 pydantic-settings==2.6.1
 
 # --- Excel / data processing ---
-pandas==3.0.5
 openpyxl==3.1.5
 defusedxml==0.7.1  # openpyxl uses it automatically for XML attack hardening
 xlsxwriter==3.2.0
@@ -23,10 +22,9 @@ arabic-reshaper==3.0.0
 python-bidi==0.6.3
 
 # --- Security ---
-passlib[bcrypt]==1.7.4
 bcrypt==4.2.1
 pyjwt==2.10.1
-cryptography==43.0.3  # Fernet encryption for stored GA4 OAuth refresh tokens
+cryptography==48.0.1  # Fernet encryption; includes current OpenSSL security fixes
 
 # --- Redis (rate limiting + background jobs) ---
 redis==5.2.1
@@ -39,10 +37,6 @@ httpx2==2.7.0
 
 # --- Observability (Track G): cross-worker Prometheus metrics ---
 prometheus-client==0.21.1
-
-# --- Utilities ---
-python-slugify==8.0.4
-email-validator==2.2.0
 
 # --- Testing ---
 pytest==8.3.4

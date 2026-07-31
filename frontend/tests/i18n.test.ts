@@ -43,8 +43,6 @@ describe('i18n + RTL', () => {
       'comingSoonHint', 'viewOnlyHint', 'lastTested', 'lastUpdated', 'lastError',
       'actions.test', 'actions.disconnect',
       'providers.ga4.name', 'providers.ga4.description',
-      'providers.google_search_console.name', 'providers.google_search_console.description',
-      'providers.whatsapp.name', 'providers.whatsapp.description',
       'ga4.connect', 'ga4.reconnect', 'ga4.connectedSuccess', 'ga4.connectError',
       'ga4.propertySelectedSuccess', 'ga4.disconnectedSuccess', 'ga4.selectPropertyHint',
       'ga4.noProperties', 'ga4.suggested', 'ga4.confirmProperty',

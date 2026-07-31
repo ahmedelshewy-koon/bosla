@@ -70,6 +70,64 @@ def test_fresh_migration_to_head(engine):
     assert expected <= tables
 
 
+def test_store_isolation_upgrade_from_0016(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0016_tenant_foundation")
+    with engine.begin() as conn:
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Default', 'default', true) RETURNING id"
+            )
+        ).scalar_one()
+        store_id = conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', true) RETURNING id"
+            ),
+            {"organization_id": organization_id},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO status_mappings "
+                "(original_value, normalized_status) VALUES ('paid', 'COMPLETED')"
+            )
+        )
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as conn:
+        assert conn.execute(
+            text(
+                "SELECT store_id FROM status_mappings "
+                "WHERE original_value = 'paid'"
+            )
+        ).scalar_one() == store_id
+        assert conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one() == "0020_org_users_permissions"
+
+
+def test_ga4_oauth_upgrade_from_0017(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0017_store_data_isolation")
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        integration_columns = {
+            column["name"] for column in inspect(conn).get_columns("integrations")
+        }
+        state_columns = {
+            column["name"] for column in inspect(conn).get_columns("oauth_states")
+        }
+        assert {"google_subject_id", "ga4_property_name"} <= integration_columns
+        assert "redirect_uri_hash" in state_columns
+        assert conn.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one() == "0020_org_users_permissions"
+
+
 def test_upgrade_from_0001_preserves_data(engine):
     cfg = _alembic_cfg(PG_URL)
     command.upgrade(cfg, "0001_initial")
@@ -87,6 +145,57 @@ def test_upgrade_from_0001_preserves_data(engine):
     # orders.country_code exists after 0004.
     cols = {c["name"] for c in inspect(engine).get_columns("orders")}
     assert "country_code" in cols
+
+
+def test_tenant_foundation_upgrade_from_0015_and_constraints(engine):
+    cfg = _alembic_cfg(PG_URL)
+    command.upgrade(cfg, "0015_two_role_permissions")
+    with engine.begin() as conn:
+        user_id = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash, role, is_active) "
+                "VALUES ('admin', 'tenant-pg@example.com', 'x', 'admin', true) "
+                "RETURNING id"
+            )
+        ).scalar_one()
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        organization_id = conn.execute(
+            text(
+                "INSERT INTO organizations "
+                "(name, slug, is_active) VALUES ('Org', 'org', true) RETURNING id"
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Store', 'main', 'Africa/Cairo', 'EGP', true)"
+            ),
+            {"organization_id": organization_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO organization_memberships "
+                "(organization_id, user_id, role, is_active) "
+                "VALUES (:organization_id, :user_id, 'admin', true)"
+            ),
+            {"organization_id": organization_id, "user_id": user_id},
+        )
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert conn.execute(
+            text("SELECT COUNT(*) FROM organizations")
+        ).scalar_one() == 1
+        assert conn.execute(text("SELECT COUNT(*) FROM stores")).scalar_one() == 1
+        assert conn.execute(
+            text("SELECT COUNT(*) FROM organization_memberships")
+        ).scalar_one() == 1
+    command.downgrade(cfg, "0015_two_role_permissions")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        assert "organizations" not in inspect(conn).get_table_names()
+    command.upgrade(cfg, "head")
 
 
 def test_no_schema_drift_on_postgres(engine):
@@ -111,6 +220,22 @@ def test_single_alembic_head():
 def pg_session(engine):
     # Build schema straight from metadata for the runtime tests.
     Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        organization_id = connection.execute(
+            text(
+                "INSERT INTO organizations (name, slug, is_active) "
+                "VALUES ('Test', 'test', true) RETURNING id"
+            )
+        ).scalar_one()
+        connection.execute(
+            text(
+                "INSERT INTO stores "
+                "(organization_id, name, slug, timezone, currency, is_active) "
+                "VALUES (:organization_id, 'Default', 'default', "
+                "'Africa/Cairo', 'EGP', true)"
+            ),
+            {"organization_id": organization_id},
+        )
     Session = sessionmaker(bind=engine)
     yield Session
     engine.dispose()

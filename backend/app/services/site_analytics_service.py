@@ -7,13 +7,19 @@ numbers this module already computed. Nothing is calculated client-side.
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
+import threading
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.order import Order
+from app.models.integration import Integration
 from app.schemas.ga4 import (
     FunnelStep,
     GA4Row,
@@ -31,6 +37,11 @@ from app.services.analytics_service import growth
 _RECONCILIATION_ROW_LIMIT = 10_000  # single-page cap; see docs/API.md limitation note
 _SAMPLE_CAP = 200
 _REVENUE_TOLERANCE = 0.01
+_REPORT_CACHE_MAX_ENTRIES = 512
+_report_cache: dict[
+    tuple[int, str, str, str], tuple[datetime, dict[str, Any]]
+] = {}
+_report_cache_lock = threading.Lock()
 
 _FUNNEL_STEPS = [
     ("sessions", "session_start"),
@@ -46,6 +57,58 @@ def _to_float(value: Any) -> float:
         return float(value)
     except (TypeError, ValueError):
         return 0.0
+
+
+def clear_report_cache(store_id: int | None = None) -> None:
+    with _report_cache_lock:
+        if store_id is None:
+            _report_cache.clear()
+            return
+        for key in [key for key in _report_cache if key[0] == store_id]:
+            _report_cache.pop(key, None)
+
+
+def _cached_report(
+    db: Session,
+    row: Integration,
+    body: dict[str, Any],
+    *,
+    realtime: bool = False,
+) -> dict[str, Any]:
+    serialized = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    key = (
+        row.store_id,
+        row.ga4_property_id or "",
+        "realtime" if realtime else "standard",
+        hashlib.sha256(serialized.encode()).hexdigest(),
+    )
+    now = datetime.now(timezone.utc)
+    with _report_cache_lock:
+        cached = _report_cache.get(key)
+        if cached and cached[0] > now:
+            return copy.deepcopy(cached[1])
+
+    access_token = ga4_service.get_access_token(db, row)
+    if realtime:
+        data = google_oauth_client.run_realtime_report(
+            access_token, row.ga4_property_id, body
+        )
+        ttl = settings.GA4_REALTIME_CACHE_TTL_SECONDS
+    else:
+        data = google_oauth_client.run_report(
+            access_token, row.ga4_property_id, body
+        )
+        ttl = settings.GA4_REPORT_CACHE_TTL_SECONDS
+
+    with _report_cache_lock:
+        if len(_report_cache) >= _REPORT_CACHE_MAX_ENTRIES:
+            oldest = min(_report_cache, key=lambda cache_key: _report_cache[cache_key][0])
+            _report_cache.pop(oldest, None)
+        _report_cache[key] = (now + timedelta(seconds=max(ttl, 1)), copy.deepcopy(data))
+    row.last_sync_at = now
+    row.last_error = None
+    db.commit()
+    return data
 
 
 def _previous_period(date_from, date_to) -> tuple[Any, Any]:
@@ -72,7 +135,7 @@ def _comparison(current_val: float, previous_val: float | None) -> MetricCompari
 
 
 def _totals_by_range(
-    access_token: str, property_id: str, metrics: list[str], f: SiteAnalyticsFilter
+    db: Session, row: Integration, metrics: list[str], f: SiteAnalyticsFilter
 ) -> dict[str, dict[str, float]]:
     """One runReport call returning aggregate totals per named date range."""
     body = {
@@ -80,7 +143,7 @@ def _totals_by_range(
         "dimensions": [{"name": "dateRange"}],
         "metrics": [{"name": m} for m in metrics],
     }
-    data = google_oauth_client.run_report(access_token, property_id, body)
+    data = _cached_report(db, row, body)
     metric_names = [h["name"] for h in data.get("metricHeaders", [])]
     out: dict[str, dict[str, float]] = {}
     for row in data.get("rows", []):
@@ -93,17 +156,21 @@ def _totals_by_range(
 
 
 def _dimension_report(
-    access_token: str, property_id: str, f: SiteAnalyticsFilter, dimension: str,
-    metrics: list[str], limit: int = 25,
+    db: Session, row: Integration, f: SiteAnalyticsFilter, dimension: str,
+    metrics: list[str], limit: int = 25, order_by_dimension: bool = False,
 ) -> list[GA4Row]:
     body = {
         "dateRanges": [{"startDate": f.date_from.isoformat(), "endDate": f.date_to.isoformat()}],
         "dimensions": [{"name": dimension}],
         "metrics": [{"name": m} for m in metrics],
         "limit": limit,
-        "orderBys": [{"metric": {"metricName": metrics[0]}, "desc": True}],
+        "orderBys": (
+            [{"dimension": {"dimensionName": dimension}, "desc": False}]
+            if order_by_dimension
+            else [{"metric": {"metricName": metrics[0]}, "desc": True}]
+        ),
     }
-    data = google_oauth_client.run_report(access_token, property_id, body)
+    data = _cached_report(db, row, body)
     dim_names = [h["name"] for h in data.get("dimensionHeaders", [])]
     metric_names = [h["name"] for h in data.get("metricHeaders", [])]
     rows: list[GA4Row] = []
@@ -116,8 +183,7 @@ def _dimension_report(
 
 def _run_dimension(db: Session, f: SiteAnalyticsFilter, dimension: str, metrics: list[str]) -> list[GA4Row]:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
-    return _dimension_report(access_token, row.ga4_property_id, f, dimension, metrics)
+    return _dimension_report(db, row, f, dimension, metrics)
 
 
 # --------------------------------------------------------------------------- #
@@ -125,9 +191,8 @@ def _run_dimension(db: Session, f: SiteAnalyticsFilter, dimension: str, metrics:
 # --------------------------------------------------------------------------- #
 def overview(db: Session, f: SiteAnalyticsFilter) -> OverviewOut:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
     metrics = ["activeUsers", "newUsers", "sessions", "engagementRate", "screenPageViews"]
-    totals = _totals_by_range(access_token, row.ga4_property_id, metrics, f)
+    totals = _totals_by_range(db, row, metrics, f)
     current = totals.get("current", {})
     previous = totals.get("previous") if f.compare else None
 
@@ -143,9 +208,11 @@ def overview(db: Session, f: SiteAnalyticsFilter) -> OverviewOut:
 
 def realtime(db: Session) -> RealtimeOut:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
-    data = google_oauth_client.run_realtime_report(
-        access_token, row.ga4_property_id, {"metrics": [{"name": "activeUsers"}]}
+    data = _cached_report(
+        db,
+        row,
+        {"metrics": [{"name": "activeUsers"}]},
+        realtime=True,
     )
     rows = data.get("rows", [])
     active = int(_to_float(rows[0]["metricValues"][0]["value"])) if rows else 0
@@ -172,13 +239,40 @@ def top_pages(db: Session, f: SiteAnalyticsFilter) -> list[GA4Row]:
     return _run_dimension(db, f, "pagePath", ["screenPageViews", "activeUsers"])
 
 
+def daily_trend(db: Session, f: SiteAnalyticsFilter) -> list[GA4Row]:
+    row = ga4_service.require_connected_property(db)
+    return _dimension_report(
+        db, row, f, "date",
+        ["activeUsers", "sessions", "screenPageViews", "transactions", "purchaseRevenue"],
+        limit=367,
+        order_by_dimension=True,
+    )
+
+
+def landing_pages(db: Session, f: SiteAnalyticsFilter) -> list[GA4Row]:
+    return _run_dimension(
+        db,
+        f,
+        "landingPagePlusQueryString",
+        ["sessions", "activeUsers", "engagementRate", "transactions"],
+    )
+
+
+def transactions(db: Session, f: SiteAnalyticsFilter) -> list[GA4Row]:
+    return _run_dimension(
+        db,
+        f,
+        "transactionId",
+        ["transactions", "purchaseRevenue"],
+    )
+
+
 def top_products(db: Session, f: SiteAnalyticsFilter) -> list[GA4Row]:
     return _run_dimension(db, f, "itemName", ["itemsViewed", "itemsPurchased", "itemRevenue"])
 
 
 def ecommerce_funnel(db: Session, f: SiteAnalyticsFilter) -> list[FunnelStep]:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
     event_names = [event for _, event in _FUNNEL_STEPS]
     body = {
         "dateRanges": [{"startDate": f.date_from.isoformat(), "endDate": f.date_to.isoformat()}],
@@ -189,7 +283,7 @@ def ecommerce_funnel(db: Session, f: SiteAnalyticsFilter) -> list[FunnelStep]:
         },
         "limit": len(event_names),
     }
-    data = google_oauth_client.run_report(access_token, row.ga4_property_id, body)
+    data = _cached_report(db, row, body)
     counts: dict[str, int] = {}
     for r in data.get("rows", []):
         name = r["dimensionValues"][0]["value"]
@@ -207,9 +301,8 @@ def ecommerce_funnel(db: Session, f: SiteAnalyticsFilter) -> list[FunnelStep]:
 
 def purchases_revenue(db: Session, f: SiteAnalyticsFilter) -> PurchasesRevenueOut:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
     metrics = ["transactions", "purchaseRevenue", "averagePurchaseRevenue"]
-    totals = _totals_by_range(access_token, row.ga4_property_id, metrics, f)
+    totals = _totals_by_range(db, row, metrics, f)
     current = totals.get("current", {})
     previous = totals.get("previous") if f.compare else None
 
@@ -227,7 +320,7 @@ def purchases_revenue(db: Session, f: SiteAnalyticsFilter) -> PurchasesRevenueOu
 # Reconciliation: GA4 transactionId <-> Bosla order_number
 # --------------------------------------------------------------------------- #
 def _fetch_ga4_transactions(
-    access_token: str, property_id: str, f: SiteAnalyticsFilter
+    db: Session, row: Integration, f: SiteAnalyticsFilter
 ) -> dict[str, dict[str, Any]]:
     body = {
         "dateRanges": [{"startDate": f.date_from.isoformat(), "endDate": f.date_to.isoformat()}],
@@ -243,7 +336,7 @@ def _fetch_ga4_transactions(
         },
         "limit": _RECONCILIATION_ROW_LIMIT,
     }
-    data = google_oauth_client.run_report(access_token, property_id, body)
+    data = _cached_report(db, row, body)
     out: dict[str, dict[str, Any]] = {}
     for r in data.get("rows", []):
         dims = r.get("dimensionValues", [])
@@ -276,9 +369,14 @@ def _fetch_bosla_orders(db: Session, f: SiteAnalyticsFilter) -> dict[str, float]
 
 
 def _conversion_by_source(
-    access_token: str, property_id: str, f: SiteAnalyticsFilter, ga4_txns: dict[str, dict[str, Any]]
+    db: Session,
+    row: Integration,
+    f: SiteAnalyticsFilter,
+    ga4_txns: dict[str, dict[str, Any]],
 ) -> list[GA4Row]:
-    sessions_rows = _dimension_report(access_token, property_id, f, "sessionSourceMedium", ["sessions"])
+    sessions_rows = _dimension_report(
+        db, row, f, "sessionSourceMedium", ["sessions"]
+    )
     purchases_by_source: dict[str, dict[str, float]] = {}
     for info in ga4_txns.values():
         source = info.get("source_medium") or "(not set)"
@@ -314,9 +412,8 @@ def _conversion_by_source(
 
 def reconciliation(db: Session, f: SiteAnalyticsFilter) -> ReconciliationOut:
     row = ga4_service.require_connected_property(db)
-    access_token = ga4_service.get_access_token(db, row)
 
-    ga4_txns = _fetch_ga4_transactions(access_token, row.ga4_property_id, f)
+    ga4_txns = _fetch_ga4_transactions(db, row, f)
     bosla_orders = _fetch_bosla_orders(db, f)
 
     matched: list[ReconciledOrder] = []
@@ -355,5 +452,5 @@ def reconciliation(db: Session, f: SiteAnalyticsFilter) -> ReconciliationOut:
         missing_from_bosla_count=len(missing_from_bosla), revenue_diff_count=revenue_diff_count,
         matched=matched[:_SAMPLE_CAP], missing_from_ga4=missing_from_ga4[:_SAMPLE_CAP],
         missing_from_bosla=missing_from_bosla[:_SAMPLE_CAP],
-        conversion_by_source=_conversion_by_source(access_token, row.ga4_property_id, f, ga4_txns),
+        conversion_by_source=_conversion_by_source(db, row, f, ga4_txns),
     )

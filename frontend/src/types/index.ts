@@ -11,11 +11,6 @@ export type OrderStatus =
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 
-export interface ApiSuccess<T> {
-  success: true;
-  data: T;
-}
-
 export interface ApiError {
   success: false;
   error: { code: string; message_ar: string; message_en: string; details: Record<string, unknown> };
@@ -27,6 +22,59 @@ export interface User {
   email: string;
   role: 'admin' | 'analyst' | 'viewer';
   is_active: boolean;
+  organizations?: TenantOrganization[];
+  default_organization_id?: number | null;
+  default_store_id?: number | null;
+}
+
+export type TenantRole = 'global_admin' | 'admin' | 'viewer';
+
+export interface TenantStore {
+  id: number;
+  organization_id: number;
+  name: string;
+  slug: string;
+  domain: string | null;
+  company_name?: string | null;
+  image_url?: string | null;
+  api_url?: string | null;
+  platform?: 'ish7an' | 'salla' | 'zid' | 'shopify' | 'woocommerce' | 'custom';
+  country?: string;
+  timezone: string;
+  currency: string;
+  is_active: boolean;
+  access_role?: 'admin' | 'analyst' | 'viewer';
+  created_at: string;
+  updated_at: string;
+  connection_status?: 'not_connected';
+  data_source?: 'MANUAL_UPLOAD';
+  order_count?: number;
+  customer_count?: number;
+  last_import_at?: string | null;
+  last_import_status?: string | null;
+}
+
+export interface TenantOrganization {
+  id: number;
+  name: string;
+  slug: string;
+  is_active: boolean;
+  membership_role: TenantRole;
+  created_at: string;
+  updated_at: string;
+  stores?: TenantStore[];
+}
+
+export interface TenantMembership {
+  id: number;
+  organization_id: number;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  role: TenantRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface DashboardKpis {
@@ -178,14 +226,14 @@ export interface CustomerRow {
 export type SuggestionReasonType = 'declining_sales' | 'high_margin_low_volume' | 'top_seller_momentum';
 export type SuggestionStatus = 'pending' | 'applied' | 'dismissed';
 
-export interface SuggestionReason {
+interface SuggestionReason {
   type: SuggestionReasonType;
   message_ar: string;
   message_en: string;
   metric: number;
 }
 
-export interface SuggestedOffer {
+interface SuggestedOffer {
   current_price: number;
   suggested_price: number;
   discount_pct: number;
@@ -276,8 +324,8 @@ export interface EmployeeRow {
   name: string;
 }
 
-export type IntegrationProvider = 'ga4' | 'google_search_console' | 'whatsapp';
-export type IntegrationStatus =
+type IntegrationProvider = string;
+type IntegrationStatus =
   | 'connected'
   | 'not_connected'
   | 'needs_setup'
@@ -286,10 +334,23 @@ export type IntegrationStatus =
 
 export interface IntegrationRow {
   provider: IntegrationProvider;
+  display_name: string;
   category: string;
   implemented: boolean;
+  custom: boolean;
   status: IntegrationStatus;
   enabled: boolean;
+  description: string | null;
+  base_url: string | null;
+  auth_type: 'none' | 'bearer' | 'api_key' | null;
+  auth_header: string | null;
+  method?: HttpMethod;
+  endpoint_path?: string;
+  query_params?: Record<string, string>;
+  headers?: Record<string, string>;
+  body?: unknown | null;
+  has_secret: boolean;
+  preset: string | null;
   account_identifier: string | null;
   last_tested_at: string | null;
   last_success_at: string | null;
@@ -297,14 +358,48 @@ export interface IntegrationRow {
   updated_at: string | null;
 }
 
+export interface CustomIntegrationPayload {
+  display_name: string;
+  description?: string;
+  base_url: string;
+  category: string;
+  auth_type: 'none' | 'bearer' | 'api_key';
+  auth_header?: string;
+  secret?: string;
+  preset?: string;
+  method: HttpMethod;
+  endpoint_path: string;
+  query_params: Record<string, string>;
+  headers: Record<string, string>;
+  body: unknown | null;
+}
+
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface CustomIntegrationTestPayload extends CustomIntegrationPayload {
+  provider?: string;
+}
+
+export interface CustomIntegrationTestResult {
+  ok: boolean;
+  status_code: number | null;
+  duration_ms: number;
+  content_type: string | null;
+  body_preview: unknown | null;
+  truncated: boolean;
+  error: string | null;
+}
+
 // ---- GA4 OAuth reporting integration ----
 export interface Ga4Status {
   provider: 'ga4';
   status: IntegrationStatus;
   enabled: boolean;
+  google_subject_id: string | null;
   google_account_email: string | null;
   ga4_account_id: string | null;
   ga4_property_id: string | null;
+  ga4_property_name: string | null;
   site_domain: string | null;
   last_tested_at: string | null;
   last_success_at: string | null;
@@ -380,7 +475,7 @@ export interface SitePurchasesRevenue {
   average_revenue: MetricComparison;
 }
 
-export interface ReconciledOrder {
+interface ReconciledOrder {
   order_number: string;
   bosla_total: number | null;
   ga4_revenue: number | null;
@@ -415,4 +510,115 @@ export interface Filters {
   country_code?: string;
   import_id?: number;
   sales_status_scope?: 'completed_only' | 'all';
+}
+
+// ---- Phase 7: Audit Trail & Security Alerts ----
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+export type AuditResult = 'success' | 'failure' | 'blocked';
+
+export interface AuditActorSummary {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface AuditOrgOrStoreSummary {
+  id: number;
+  name: string;
+}
+
+export interface AuditEventRow {
+  id: number;
+  event_type: string;
+  category: string | null;
+  severity: AuditSeverity;
+  result: AuditResult | null;
+  actor: AuditActorSummary | null;
+  target: AuditActorSummary | null;
+  organization: AuditOrgOrStoreSummary | null;
+  store: AuditOrgOrStoreSummary | null;
+  entity_type: string;
+  entity_id: number | null;
+  ip_address: string | null;
+  request_id: string | null;
+  created_at: string;
+  metadata_preview: Record<string, unknown> | null;
+}
+
+export interface AuditEventDetail extends Omit<AuditEventRow, 'metadata_preview'> {
+  user_agent: string | null;
+  session_id: string | null;
+  metadata: Record<string, unknown> | null;
+  related_by_request_id: { id: number; event_type: string; created_at: string }[];
+  related_by_entity: { id: number; event_type: string; created_at: string }[];
+}
+
+export interface AuditEventFilters {
+  date_from?: string;
+  date_to?: string;
+  event_type?: string;
+  category?: string;
+  severity?: string;
+  result?: string;
+  actor_user_id?: number;
+  target_user_id?: number;
+  organization_id?: number;
+  store_id?: number;
+  entity_type?: string;
+  entity_id?: number;
+  request_id?: string;
+  search?: string;
+  page?: number;
+  page_size?: number;
+  sort_by?: string;
+  sort_order?: 'asc' | 'desc';
+}
+
+export interface AuditSummary {
+  total_events: number;
+  critical_events: number;
+  blocked_actions: number;
+  failed_logins: number;
+  permission_changes: number;
+  data_exports: number;
+  admin_store_access: number;
+  top_event_types: { event_type: string; count: number }[];
+  top_actors: { user_id: number; name: string | null; count: number }[];
+  daily_trend: { day: string; count: number }[];
+}
+
+export type SecurityAlertStatus = 'open' | 'acknowledged' | 'resolved' | 'dismissed';
+
+export interface SecurityAlertRow {
+  id: number;
+  alert_type: string;
+  severity: AuditSeverity;
+  status: SecurityAlertStatus;
+  organization_id: number | null;
+  store_id: number | null;
+  actor: AuditActorSummary | null;
+  related_audit_event_id: number | null;
+  title: string;
+  description: string;
+  metadata: Record<string, unknown> | null;
+  detected_at: string;
+  last_activity_at: string;
+  event_count: number;
+  acknowledged_at: string | null;
+  acknowledged_by_id: number | null;
+  resolved_at: string | null;
+  resolved_by_id: number | null;
+  dismissed_at: string | null;
+  dismissed_by_id: number | null;
+  created_at: string;
+}
+
+export interface SecurityAlertFilters {
+  status?: string;
+  severity?: string;
+  alert_type?: string;
+  organization_id?: number;
+  store_id?: number;
+  page?: number;
+  page_size?: number;
 }

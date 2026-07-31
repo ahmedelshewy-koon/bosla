@@ -107,6 +107,14 @@ def _order(db, imp, customer_key, *, total=100.0, status="COMPLETED") -> Order:
 
 
 def _customer(db, imp, key: str) -> None:
+    existing = db.execute(
+        select(Customer).where(
+            Customer.store_id == 1,
+            Customer.customer_key == key,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return
     db.add(Customer(
         import_id=imp.id, customer_key=key,
         mobile_normalized=key if key.isdigit() else None,

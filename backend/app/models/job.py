@@ -7,10 +7,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
 from app.database.types import JSONType
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class Job(Base, TimestampMixin):
+class Job(Base, TimestampMixin, StoreScopedMixin):
     """Persisted background job state (Track E).
 
     The database row — not the queue — is the source of truth for job state,

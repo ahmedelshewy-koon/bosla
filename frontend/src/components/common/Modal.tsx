@@ -2,6 +2,8 @@ import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { cn } from '@/lib/utils';
+
 /**
  * Simple accessible overlay modal: fixed backdrop + centered panel,
  * closes on Escape / backdrop click, focuses the first input on open.
@@ -11,11 +13,13 @@ export function Modal({
   title,
   onClose,
   children,
+  panelClassName,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  panelClassName?: string;
 }) {
   const { t } = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -45,7 +49,13 @@ export function Modal({
       aria-label={title}
     >
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden />
-      <div ref={panelRef} className="card relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto p-5">
+      <div
+        ref={panelRef}
+        className={cn(
+          'card relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto p-5',
+          panelClassName,
+        )}
+      >
         <div className="mb-4 flex items-center justify-between gap-2">
           <h3 className="text-base font-bold text-text-main">{title}</h3>
           <button

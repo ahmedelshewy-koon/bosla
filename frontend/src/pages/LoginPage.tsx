@@ -53,7 +53,9 @@ export default function LoginPage() {
           <button className="btn-primary w-full" disabled={loading}>
             {loading ? '...' : t('login.submit')}
           </button>
-          <p className="text-center text-xs text-text-muted">admin@bosla.local · Admin@12345</p>
+          <p className="text-center text-xs text-text-muted">
+            استخدم بيانات المدير المحفوظة في إعدادات التشغيل الآمنة.
+          </p>
         </form>
       </div>
     </div>

@@ -13,12 +13,17 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.product_suggestion import ProductSuggestionAction
 from app.models.refresh_session import RefreshSession
+from app.models.security_alert import SecurityAlert, SecurityAlertStatus
 from app.models.source_row import SourceRow
 from app.models.status_mapping import StatusMapping
+from app.models.tenant import Organization, OrganizationMembership, Store, StoreMembership
+from app.models.invitation import InvitationStatus, UserInvitation
 from app.models.user import User
 
 __all__ = [
     "AuditLog",
+    "SecurityAlert",
+    "SecurityAlertStatus",
     "Customer",
     "DataQualityIssue",
     "Employee",
@@ -33,5 +38,12 @@ __all__ = [
     "RefreshSession",
     "SourceRow",
     "StatusMapping",
+    "Organization",
+    "OrganizationMembership",
+    "Store",
+    "StoreMembership",
     "User",
+    "UserInvitation",
+    "InvitationStatus",
 ]
+

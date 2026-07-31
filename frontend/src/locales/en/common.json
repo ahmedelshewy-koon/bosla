@@ -1,13 +1,14 @@
 {
   "app": { "name": "Bawsala", "nameLatin": "Bawsala", "tagline": "Smart sales & customer analytics platform" },
   "nav": {
-    "dashboard": "Sales Dashboard", "upload": "Upload Sales File", "orders": "Orders",
+    "dashboard": "Sales Dashboard", "stores": "My Stores", "upload": "Upload Sales File", "orders": "Orders",
     "analytics": "Analytics",
     "customers": "Customers", "vendors": "Vendors", "products": "Products",
     "payments": "Payment Methods", "countries": "Countries", "employees": "Employees", "site": "Site Analytics", "incomplete": "Incomplete Orders",
     "suggestions": "Promotion Suggestions",
     "dataQuality": "Data Quality", "imports": "Import History", "reports": "Reports",
-    "users": "Users", "settings": "Settings", "integrations": "Integrations"
+    "users": "Users", "settings": "Settings", "integrations": "Integrations",
+    "auditTrail": "Audit Trail", "securityAlerts": "Security Alerts"
   },
   "actions": {
     "filters": "Filters", "apply": "Apply Filters", "reset": "Clear All Filters", "removeFilter": "Remove filter",
@@ -23,6 +24,7 @@
     "notAvailable": "N/A", "noTime": "Time unavailable", "new": "New", "empty": "No content"
   },
   "theme": { "light": "Light", "dark": "Dark" },
+  "storeSelector": { "label": "Active store", "empty": "No active store" },
   "currency": "SAR",
   "common": {
     "total": "Total", "count": "Count", "share": "Share", "all": "All", "from": "From", "to": "To",

@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
 from app.database.types import JSONType
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class Integration(Base, TimestampMixin):
+class Integration(Base, TimestampMixin, StoreScopedMixin):
     """Third-party integration configuration & status (Integrations Phase 1).
 
     ``public_settings`` holds non-secret configuration only. Encrypted OAuth
@@ -23,7 +23,7 @@ class Integration(Base, TimestampMixin):
     __tablename__ = "integrations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    provider: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="not_connected", nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     public_settings: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
@@ -38,8 +38,15 @@ class Integration(Base, TimestampMixin):
 
     # --- GA4 OAuth reporting integration (encrypted credential + selected property) ---
     encrypted_refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    google_subject_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_account_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     ga4_account_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ga4_property_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ga4_property_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     site_domain: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    encrypted_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("store_id", "provider", name="uq_integrations_store_provider"),
+    )

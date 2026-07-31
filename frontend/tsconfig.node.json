@@ -6,6 +6,7 @@
     "target": "ES2022",
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
+    "noEmit": true,
     "types": ["node", "vitest/config"],
     "strict": true
   },

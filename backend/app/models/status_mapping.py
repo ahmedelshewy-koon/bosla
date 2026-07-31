@@ -4,10 +4,10 @@ from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
-from app.models.mixins import TimestampMixin
+from app.models.mixins import StoreScopedMixin, TimestampMixin
 
 
-class StatusMapping(Base, TimestampMixin):
+class StatusMapping(Base, TimestampMixin, StoreScopedMixin):
     """Configurable original→normalized status mapping (section 15)."""
 
     __tablename__ = "status_mappings"
@@ -17,5 +17,5 @@ class StatusMapping(Base, TimestampMixin):
     normalized_status: Mapped[str] = mapped_column(String(32), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("original_value", name="uq_status_original"),
+        UniqueConstraint("store_id", "original_value", name="uq_status_store_original"),
     )

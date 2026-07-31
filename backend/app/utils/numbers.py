@@ -86,7 +86,3 @@ def parse_number(value: object) -> Decimal | None:
     if not dec.is_finite():
         return None
     return -dec if negative else dec
-
-
-def to_float(value: Decimal | None) -> float | None:
-    return float(value) if value is not None else None

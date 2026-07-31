@@ -1,4 +1,14 @@
-import { BarChart3, Clock, CreditCard, Globe, Package, Store, Users } from 'lucide-react';
+import {
+  BarChart3,
+  Clock,
+  CreditCard,
+  Globe,
+  Package,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Users,
+} from 'lucide-react';
 import { type ComponentType, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
@@ -17,15 +27,19 @@ const PaymentsPage = lazy(() => import('@/pages/PaymentsPage'));
 const CountriesPage = lazy(() => import('@/pages/CountriesPage'));
 const EmployeesPage = lazy(() => import('@/pages/EmployeesPage'));
 const SiteAnalyticsPage = lazy(() => import('@/pages/SiteAnalyticsPage'));
+const DataQualityPage = lazy(() => import('@/pages/DataQualityPage'));
+const SuggestionsPage = lazy(() => import('@/pages/SuggestionsPage'));
 
-const TABS: { key: string; icon: typeof Users; Component: ComponentType }[] = [
-  { key: 'customers', icon: Users, Component: CustomersPage },
-  { key: 'vendors', icon: Store, Component: VendorsPage },
-  { key: 'products', icon: Package, Component: ProductsPage },
-  { key: 'payments', icon: CreditCard, Component: PaymentsPage },
-  { key: 'countries', icon: Globe, Component: CountriesPage },
-  { key: 'employees', icon: Clock, Component: EmployeesPage },
-  { key: 'site', icon: BarChart3, Component: SiteAnalyticsPage },
+const TABS: { key: string; labelKey: string; icon: typeof Users; Component: ComponentType }[] = [
+  { key: 'customers', labelKey: 'customers', icon: Users, Component: CustomersPage },
+  { key: 'vendors', labelKey: 'vendors', icon: Store, Component: VendorsPage },
+  { key: 'products', labelKey: 'products', icon: Package, Component: ProductsPage },
+  { key: 'payments', labelKey: 'payments', icon: CreditCard, Component: PaymentsPage },
+  { key: 'countries', labelKey: 'countries', icon: Globe, Component: CountriesPage },
+  { key: 'employees', labelKey: 'employees', icon: Clock, Component: EmployeesPage },
+  { key: 'site', labelKey: 'site', icon: BarChart3, Component: SiteAnalyticsPage },
+  { key: 'data-quality', labelKey: 'dataQuality', icon: ShieldCheck, Component: DataQualityPage },
+  { key: 'suggestions', labelKey: 'suggestions', icon: Sparkles, Component: SuggestionsPage },
 ];
 
 /** Route-level skeleton shown while a tab's chunk loads. */
@@ -50,7 +64,7 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1 overflow-x-auto border-b border-card-border">
-        {TABS.map(({ key, icon: Icon }) => (
+        {TABS.map(({ key, labelKey, icon: Icon }) => (
           <NavLink
             key={key}
             to={`/analytics/${key}`}
@@ -64,7 +78,7 @@ export default function AnalyticsPage() {
             }
           >
             <Icon className="h-4 w-4 shrink-0" />
-            <span>{t(`nav.${key}`)}</span>
+            <span>{t(`nav.${labelKey}`)}</span>
           </NavLink>
         ))}
       </div>

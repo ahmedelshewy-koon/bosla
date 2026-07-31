@@ -5,6 +5,10 @@ operational procedures for running Bosla in production. It is the companion to
 `PHASE_SECURITY_PRODUCTION_REPORT.md` (which explains *why* each mechanism
 exists).
 
+The currently approved operating path is local only. There is no active hosted
+deployment blueprint; use the repository's local Docker Compose topology or
+explicit local services.
+
 ## 1. Architecture & tenancy
 
 Bosla is **single-tenant by design**. There is no `organization_id` / `tenant_id`
@@ -31,7 +35,7 @@ design exists.
 | Frontend (nginx) | Static SPA | Yes |
 
 `docker compose up` brings up all five locally (db, redis, backend, worker,
-frontend). `render.yaml` provisions the same topology on Render.
+frontend).
 
 ## 3. Required environment variables
 

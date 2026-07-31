@@ -10,14 +10,6 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class AccessTokenResponse(BaseModel):
-    """Access token only — the refresh token travels exclusively in an
-    HttpOnly cookie and never appears in a response body."""
-
-    access_token: str
-    token_type: str = "bearer"
-
-
 class UserOut(BaseModel):
     id: int
     name: str

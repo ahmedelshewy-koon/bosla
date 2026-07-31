@@ -72,10 +72,6 @@ class ValidationAppError(AppError):
     code = "VALIDATION_ERROR"
 
 
-class ImportError_(AppError):
-    code = "IMPORT_ERROR"
-
-
 class DuplicateImportError(AppError):
     status_code = status.HTTP_409_CONFLICT
     code = "DUPLICATE_IMPORT"

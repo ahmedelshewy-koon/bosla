@@ -27,7 +27,11 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.schemas.filters import AnalyticsFilter
 from app.utils.country import country_by_code
-from app.utils.payment import loyalty_points_sql
+from app.utils.payment import (
+    loyalty_points_sql,
+    normalize_payment_brand,
+    normalized_payment_brand_sql,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -58,7 +62,10 @@ def apply_order_filters(stmt: Select, f: AnalyticsFilter, db: Session) -> Select
     if f.payment_type:
         stmt = stmt.where(Order.payment_type == f.payment_type)
     if f.payment_brand:
-        stmt = stmt.where(Order.payment_brand == f.payment_brand)
+        stmt = stmt.where(
+            normalized_payment_brand_sql(Order.payment_brand)
+            == normalize_payment_brand(f.payment_brand)
+        )
     # Item-level filters via EXISTS.
     if f.vendor_name:
         stmt = stmt.where(
@@ -452,6 +459,7 @@ def payments(db: Session, f: AnalyticsFilter, dimension: str = "payment_method")
     dim = getattr(o, col.key)
 
     if dimension == "payment_brand":
+        normalized_brand = normalized_payment_brand_sql(dim)
         # Loyalty-points redemptions carry no card brand by design (app.utils.payment),
         # so an empty brand almost always means a points payment. Surface those as their
         # own POINT slice instead of the generic "غير متوفر", which stays reserved for a
@@ -464,7 +472,7 @@ def payments(db: Session, f: AnalyticsFilter, dimension: str = "payment_method")
                 ),
                 literal(LOYALTY_POINTS_LABEL),
             ),
-            else_=dim,
+            else_=normalized_brand,
         )
 
     rows = db.execute(

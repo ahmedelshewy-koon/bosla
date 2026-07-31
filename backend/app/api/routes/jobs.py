@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_analyst, require_viewer
+from app.api.deps import get_current_user, require_store_writer, require_viewer
 from app.core import queue
 from app.core.constants import UserRole
 from app.core.rate_limit import user_rate_limit
@@ -33,7 +33,7 @@ def _is_admin(user: User) -> bool:
     Depends(user_rate_limit("confirm", "RATE_LIMIT_CONFIRM_PER_MINUTE")),
 ])
 def confirm_import_job(import_id: int, duplicate_action: str | None = Query(None),
-                       db: Session = Depends(get_db), user: User = Depends(require_analyst)):
+                       db: Session = Depends(get_db), user: User = Depends(require_store_writer)):
     job, created = job_service.create_job(
         db, type_="import_confirm", user_id=user.id, import_id=import_id,
         params={"duplicate_action": duplicate_action},
@@ -47,11 +47,7 @@ def confirm_import_job(import_id: int, duplicate_action: str | None = Query(None
     Depends(user_rate_limit("reprocess", "RATE_LIMIT_CONFIRM_PER_MINUTE")),
 ])
 def reprocess_import_job(import_id: int, db: Session = Depends(get_db),
-                         user: User = Depends(get_current_user)):
-    if not _is_admin(user):
-        from app.core.exceptions import ForbiddenError
-
-        raise ForbiddenError("لا تملك صلاحية تنفيذ هذا الإجراء.", "Insufficient permissions.")
+                         user: User = Depends(require_store_writer)):
     job, created = job_service.create_job(
         db, type_="import_reprocess", user_id=user.id, import_id=import_id,
     )

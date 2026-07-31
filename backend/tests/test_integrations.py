@@ -1,8 +1,4 @@
-"""Integrations foundation: RBAC, safe responses, GSC/WhatsApp coming-soon
-state. GA4's OAuth connect/status/property-selection/disconnect flow has its
-own thorough coverage in test_ga4_oauth.py — this file only checks the
-provider-agnostic list/detail surface and that GA4's generic list row stays
-safe."""
+"""Integrations catalog, custom API connections, RBAC, and safe responses."""
 
 from __future__ import annotations
 
@@ -17,6 +13,7 @@ from app.core.security import hash_password
 from app.database.session import Base, get_db
 from app.main import app
 from app.models.user import User
+from app.services.integrations_service import PROVIDER_CATALOG
 
 PASSWORD = "Passw0rd!"
 
@@ -78,6 +75,18 @@ def _viewer(client):
 # Anonymous / RBAC
 # --------------------------------------------------------------------------- #
 WRITE_ENDPOINTS = [
+    ("POST", "/api/integrations/custom", {
+        "display_name": "CRM",
+        "base_url": "https://api.example.com",
+        "auth_type": "none",
+    }),
+    ("POST", "/api/integrations/custom/test", {
+        "display_name": "CRM",
+        "base_url": "https://api.example.com",
+        "auth_type": "none",
+    }),
+    ("PATCH", "/api/integrations/custom/custom_missing", {"display_name": "CRM 2"}),
+    ("DELETE", "/api/integrations/custom/custom_missing", None),
     ("POST", "/api/integrations/ga4/oauth/start", None),
     ("PUT", "/api/integrations/ga4/property", {"account_id": "1", "property_id": "1"}),
     ("POST", "/api/integrations/ga4/test", None),
@@ -106,7 +115,7 @@ def test_analyst_and_viewer_can_read_but_not_write(client, auth_fn):
     r = client.get("/api/integrations", headers=headers)
     assert r.status_code == 200, r.text
     providers = {row["provider"] for row in r.json()["data"]}
-    assert providers == {"ga4", "google_search_console", "whatsapp"}
+    assert providers == set(PROVIDER_CATALOG)
 
     r = client.get("/api/integrations/ga4", headers=headers)
     assert r.status_code == 200
@@ -143,17 +152,146 @@ def test_list_default_state(client):
     assert ga4["account_identifier"] is None
     # Never exposes internal keys — only the documented safe fields.
     assert set(ga4.keys()) == {
-        "provider", "category", "implemented", "status", "enabled",
+        "provider", "display_name", "category", "implemented", "custom",
+        "status", "enabled", "description", "base_url", "auth_type",
+        "auth_header", "method", "endpoint_path", "query_params", "headers",
+        "body", "has_secret", "preset",
         "account_identifier", "last_tested_at", "last_success_at",
         "last_error", "updated_at",
     }
 
-    for provider in ("google_search_console", "whatsapp"):
+    for provider in set(PROVIDER_CATALOG) - {"ga4"}:
         row = rows[provider]
         assert row["implemented"] is False
         assert row["status"] == "coming_soon"
         assert row["enabled"] is False
         assert row["account_identifier"] is None
+
+
+def test_admin_can_create_update_and_delete_custom_api_without_exposing_secret(client):
+    headers = _admin(client)
+    create = client.post(
+        "/api/integrations/custom",
+        headers=headers,
+        json={
+            "display_name": "Warehouse API",
+            "description": "Stock synchronization",
+            "base_url": "https://warehouse.example.com/v1/",
+            "category": "ecommerce",
+            "auth_type": "api_key",
+            "auth_header": "X-Warehouse-Key",
+            "secret": "super-secret-value",
+            "preset": "webhook",
+            "method": "POST",
+            "endpoint_path": "/inventory/sync",
+            "query_params": {"dry_run": "true"},
+            "headers": {"Accept": "application/json"},
+            "body": {"warehouse": "cairo"},
+        },
+    )
+    assert create.status_code == 200, create.text
+    row = create.json()["data"]
+    provider = row["provider"]
+    assert provider.startswith("custom_")
+    assert row["custom"] is True
+    assert row["base_url"] == "https://warehouse.example.com/v1"
+    assert row["has_secret"] is True
+    assert row["method"] == "POST"
+    assert row["endpoint_path"] == "/inventory/sync"
+    assert row["query_params"] == {"dry_run": "true"}
+    assert row["headers"] == {"Accept": "application/json"}
+    assert row["body"] == {"warehouse": "cairo"}
+    assert "secret" not in row
+    assert "encrypted_secret" not in row
+    assert "super-secret-value" not in create.text
+
+    listed = client.get("/api/integrations", headers=headers).json()["data"]
+    assert any(item["provider"] == provider for item in listed)
+    assert "super-secret-value" not in str(listed)
+
+    update = client.patch(
+        f"/api/integrations/custom/{provider}",
+        headers=headers,
+        json={"display_name": "Warehouse v2", "base_url": "https://warehouse.example.com/v2"},
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()["data"]["display_name"] == "Warehouse v2"
+    assert update.json()["data"]["has_secret"] is True
+
+    delete = client.delete(f"/api/integrations/custom/{provider}", headers=headers)
+    assert delete.status_code == 200
+    assert delete.json()["data"]["deleted"] is True
+    assert client.get(f"/api/integrations/{provider}", headers=headers).status_code == 404
+
+
+def test_custom_api_requires_secret_when_authentication_is_enabled(client):
+    response = client.post(
+        "/api/integrations/custom",
+        headers=_admin(client),
+        json={
+            "display_name": "Protected API",
+            "base_url": "https://api.example.com",
+            "auth_type": "bearer",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_admin_can_test_custom_request_and_receive_safe_preview(client, monkeypatch):
+    from app.schemas.integrations import CustomIntegrationTestResult
+    from app.services import custom_api_client
+
+    monkeypatch.setattr(
+        custom_api_client,
+        "execute_test_request",
+        lambda **kwargs: CustomIntegrationTestResult(
+            ok=True,
+            status_code=200,
+            duration_ms=18,
+            content_type="application/json",
+            body_preview={"received": kwargs["body"]},
+        ),
+    )
+    response = client.post(
+        "/api/integrations/custom/test",
+        headers=_admin(client),
+        json={
+            "display_name": "Orders API",
+            "base_url": "https://api.example.com/v1",
+            "method": "POST",
+            "endpoint_path": "/orders",
+            "query_params": {"limit": "10"},
+            "headers": {"Accept": "application/json"},
+            "body": {"status": "new"},
+        },
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()["data"]
+    assert result["ok"] is True
+    assert result["status_code"] == 200
+    assert result["body_preview"] == {"received": {"status": "new"}}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("endpoint_path", "https://evil.example/path"),
+        ("headers", {"Authorization": "raw-secret"}),
+        ("headers", {"Host": "internal.example"}),
+    ],
+)
+def test_custom_request_rejects_unsafe_request_configuration(client, field, value):
+    response = client.post(
+        "/api/integrations/custom/test",
+        headers=_admin(client),
+        json={
+            "display_name": "Unsafe API",
+            "base_url": "https://api.example.com",
+            field: value,
+        },
+    )
+    assert response.status_code == 422
 
 
 def test_ga4_status_default_state(client):
@@ -168,6 +306,7 @@ def test_ga4_status_default_state(client):
     # Never exposes a token/secret field.
     assert set(data.keys()) == {
         "provider", "status", "enabled", "google_account_email", "ga4_account_id",
-        "ga4_property_id", "site_domain", "last_tested_at", "last_success_at",
+        "google_subject_id", "ga4_property_id", "ga4_property_name", "site_domain",
+        "last_tested_at", "last_success_at",
         "last_sync_at", "last_error", "updated_at",
     }

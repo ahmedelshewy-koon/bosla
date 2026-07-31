@@ -32,13 +32,20 @@ import {
   type TrendScope,
 } from '@/lib/trendPeriod';
 import { formatCurrency, formatNumber } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth';
 import { useFilterStore } from '@/stores/filters';
+import { useSelectedTenant } from '@/stores/tenantContext';
 import type { Filters, GrowthMetric } from '@/types';
 
 export default function DashboardPage() {
   const { t, i18n } = useTranslation(['dashboard', 'common', 'domain', 'pages']);
   const isAr = i18n.language.startsWith('ar');
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const selection = useSelectedTenant(user);
+  const currentStore = user?.organizations
+    ?.find((organization) => organization.id === selection?.organizationId)
+    ?.stores?.find((store) => store.id === selection?.storeId);
   const applied = useFilterStore((s) => s.applied);
   const [trendScope, setTrendScope] = useState<TrendScope>('daily');
   const [trendAnchor, setTrendAnchor] = useState(() => new Date());
@@ -106,6 +113,12 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
+      {currentStore && (
+        <h1 className="text-3xl font-extrabold text-text-main">
+          {isAr ? `أهلاً بك في ${currentStore.name}` : `Welcome to ${currentStore.name}`}
+        </h1>
+      )}
+
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-extrabold text-text-main">{t('dashboard:title')}</h2>
         <ExportButtons excelPath="dashboard/excel" pdfPath="dashboard/pdf" baseName="bawsala-dashboard" />
@@ -174,7 +187,12 @@ export default function DashboardPage() {
           <HBarChart data={productSales.data ?? []} categoryKey="product_name" valueKey="total_sales" name={t('dashboard:kpi.totalSales')} />
         </SectionCard>
         <SectionCard title={t('dashboard:sections.salesByBrand')}>
-          <DonutChart data={brands.data ?? []} nameKey="value" valueKey="total_sales" />
+          <DonutChart
+            data={brands.data ?? []}
+            nameKey="value"
+            valueKey="total_sales"
+            legendPosition="side"
+          />
         </SectionCard>
       </div>
 

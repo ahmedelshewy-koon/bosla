@@ -183,19 +183,26 @@ export function DonutChart({
   valueKey,
   height = 300,
   colorFor,
+  legendPosition = 'bottom',
 }: {
   data: any[];
   nameKey: string;
   valueKey: string;
   height?: number;
   colorFor?: (row: any, i: number) => string;
+  legendPosition?: 'bottom' | 'side';
 }) {
   if (!data.length) return <EmptyState />;
-  return (
+
+  const sortedData = [...data].sort(
+    (a, b) => Number(b[valueKey] ?? 0) - Number(a[valueKey] ?? 0),
+  );
+  const total = sortedData.reduce((sum, row) => sum + Number(row[valueKey] ?? 0), 0);
+  const chart = (
     <ResponsiveContainer width="100%" height={height}>
       <PieChart>
         <Pie
-          data={data}
+          data={sortedData}
           dataKey={valueKey}
           nameKey={nameKey}
           cx="50%"
@@ -204,13 +211,49 @@ export function DonutChart({
           outerRadius={95}
           paddingAngle={2}
         >
-          {data.map((row, i) => (
+          {sortedData.map((row, i) => (
             <Cell key={i} fill={colorFor ? colorFor(row, i) : CHART_COLORS[i % CHART_COLORS.length]} />
           ))}
         </Pie>
         <Tooltip formatter={(v: number) => formatNumber(v)} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        {legendPosition === 'bottom' && <Legend wrapperStyle={{ fontSize: 12 }} />}
       </PieChart>
     </ResponsiveContainer>
+  );
+
+  if (legendPosition === 'bottom') return chart;
+
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row-reverse sm:items-center" dir="ltr">
+      <div
+        className="grid max-h-[300px] w-full shrink-0 gap-1.5 overflow-y-auto pe-1 sm:w-52"
+        dir="rtl"
+      >
+        {sortedData.map((row, index) => {
+          const value = Number(row[valueKey] ?? 0);
+          const percentage = total > 0 ? (value / total) * 100 : 0;
+          const color = colorFor ? colorFor(row, index) : CHART_COLORS[index % CHART_COLORS.length];
+          const name = String(row[nameKey] ?? '');
+
+          return (
+            <div
+              key={`${name}-${index}`}
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-primary-light/60"
+              title={name}
+            >
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+              <span className="min-w-0 flex-1 truncate font-medium text-text-main">{name}</span>
+              <span className="shrink-0 tabular-nums text-text-muted">
+                {percentage.toLocaleString(undefined, { maximumFractionDigits: 1 })}%
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="min-w-0 flex-1">{chart}</div>
+    </div>
   );
 }

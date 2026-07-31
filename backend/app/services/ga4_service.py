@@ -25,13 +25,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import encryption
+from app.core.audit_taxonomy import AuditResult
 from app.core.config import settings
 from app.core.exceptions import ValidationAppError
 from app.models.integration import Integration
 from app.models.oauth_state import OAuthState
+from app.core.store_scope import store_scope
 from app.models.user import User
 from app.schemas.ga4 import GA4PropertyOption, GA4StatusOut, GA4TestResult
 from app.services import google_oauth_client
+from app.services.audit_service import AuditService
 from app.services.google_oauth_client import GoogleApiError
 
 _STATE_TTL = timedelta(minutes=10)
@@ -66,6 +69,57 @@ def _hash_state(raw: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), raw.encode(), hashlib.sha256).hexdigest()
 
 
+def _redirect_uri_hash() -> str:
+    return hashlib.sha256(settings.GOOGLE_OAUTH_REDIRECT_URI.encode()).hexdigest()
+
+
+def _validate_oauth_configuration() -> None:
+    redirect = urlparse(settings.GOOGLE_OAUTH_REDIRECT_URI)
+    localhost = redirect.hostname in {"localhost", "127.0.0.1"}
+    valid_scheme = redirect.scheme == "https" or (
+        redirect.scheme == "http" and localhost
+    )
+    if (
+        not settings.GOOGLE_OAUTH_CLIENT_ID
+        or not settings.GOOGLE_OAUTH_CLIENT_SECRET
+        or not settings.GA4_TOKEN_ENCRYPTION_KEY
+        or settings.GA4_TOKEN_ENCRYPTION_KEY == settings.SECRET_KEY
+        or not valid_scheme
+        or redirect.query
+        or redirect.fragment
+        or redirect.path != "/api/integrations/ga4/oauth/callback"
+    ):
+        raise ValidationAppError(
+            "إعدادات ربط Google غير مكتملة أو غير آمنة.",
+            "Google OAuth is not securely configured.",
+            code="GA4_NOT_CONFIGURED",
+        )
+
+
+def _audit(
+    db: Session,
+    *,
+    actor_user_id: int | None,
+    action: str,
+    entity_id: int | None,
+    store_id: int,
+    metadata: dict | None = None,
+    result: AuditResult = AuditResult.SUCCESS,
+) -> None:
+    safe_metadata = {"store_id": store_id, **(metadata or {})}
+    AuditService.record(
+        db, event_type=action, actor_id=actor_user_id, store_id=store_id,
+        entity_type="ga4_integration", entity_id=entity_id, result=result,
+        metadata=safe_metadata,
+    )
+
+
+def clear_report_cache(store_id: int) -> None:
+    from app.services import site_analytics_service
+
+    site_analytics_service.clear_report_cache(store_id)
+
+
 def _get_row(db: Session) -> Integration | None:
     return db.execute(select(Integration).where(Integration.provider == "ga4")).scalar_one_or_none()
 
@@ -78,15 +132,27 @@ def create_state(db: Session, user: User) -> str:
     db.add(OAuthState(
         provider="ga4",
         state_hash=_hash_state(raw),
+        redirect_uri_hash=_redirect_uri_hash(),
         created_by=user.id,
         created_at=_now(),
         expires_at=_now() + _STATE_TTL,
     ))
+    db.flush()
+    state = db.execute(
+        select(OAuthState).where(OAuthState.state_hash == _hash_state(raw))
+    ).scalar_one()
+    _audit(
+        db,
+        actor_user_id=user.id,
+        action="ga4.oauth_started",
+        entity_id=None,
+        store_id=state.store_id,
+    )
     db.commit()
     return raw
 
 
-def consume_state(db: Session, raw_state: str) -> None:
+def consume_state(db: Session, raw_state: str) -> tuple[int, int | None]:
     row = db.execute(
         select(OAuthState).where(
             OAuthState.provider == "ga4", OAuthState.state_hash == _hash_state(raw_state)
@@ -104,8 +170,15 @@ def consume_state(db: Session, raw_state: str) -> None:
             "The authorization request expired. Please try again.",
             code="GA4_STATE_EXPIRED",
         )
+    if not hmac.compare_digest(row.redirect_uri_hash, _redirect_uri_hash()):
+        raise ValidationAppError(
+            "عنوان إعادة توجيه Google لا يطابق طلب الربط.",
+            "The Google redirect URI does not match the authorization request.",
+            code="GA4_REDIRECT_URI_MISMATCH",
+        )
     row.consumed_at = _now()
     db.commit()
+    return row.store_id, row.created_by
 
 
 # --------------------------------------------------------------------------- #
@@ -117,6 +190,7 @@ def _mark_needs_reconnect(db: Session, row: Integration, reason: str) -> None:
     row.last_error = reason
     db.commit()
     _token_cache.pop(row.id, None)
+    clear_report_cache(row.store_id)
 
 
 def get_access_token(db: Session, row: Integration) -> str:
@@ -157,14 +231,17 @@ def get_status(db: Session) -> GA4StatusOut:
     row = _get_row(db)
     if row is None:
         return GA4StatusOut(
-            status="not_connected", enabled=False, google_account_email=None,
-            ga4_account_id=None, ga4_property_id=None, site_domain=None,
+            status="not_connected", enabled=False, google_subject_id=None,
+            google_account_email=None, ga4_account_id=None, ga4_property_id=None,
+            ga4_property_name=None, site_domain=None,
             last_tested_at=None, last_success_at=None, last_sync_at=None,
             last_error=None, updated_at=None,
         )
     return GA4StatusOut(
-        status=row.status, enabled=row.enabled, google_account_email=row.google_account_email,
+        status=row.status, enabled=row.enabled, google_subject_id=row.google_subject_id,
+        google_account_email=row.google_account_email,
         ga4_account_id=row.ga4_account_id, ga4_property_id=row.ga4_property_id,
+        ga4_property_name=row.ga4_property_name,
         site_domain=row.site_domain, last_tested_at=row.last_tested_at,
         last_success_at=row.last_success_at, last_sync_at=row.last_sync_at,
         last_error=row.last_error, updated_at=row.updated_at,
@@ -172,13 +249,21 @@ def get_status(db: Session) -> GA4StatusOut:
 
 
 def start_oauth(db: Session, user: User) -> str:
+    _validate_oauth_configuration()
     raw_state = create_state(db, user)
     return google_oauth_client.build_authorize_url(raw_state)
 
 
 def handle_callback(db: Session, code: str, raw_state: str) -> None:
-    consume_state(db, raw_state)
+    store_id, actor_user_id = consume_state(db, raw_state)
+    with store_scope(store_id):
+        _complete_callback(db, code, actor_user_id)
 
+
+def _complete_callback(
+    db: Session, code: str, actor_user_id: int | None
+) -> None:
+    _validate_oauth_configuration()
     try:
         token_payload = google_oauth_client.exchange_code(code)
     except GoogleApiError as exc:
@@ -206,8 +291,13 @@ def handle_callback(db: Session, code: str, raw_state: str) -> None:
     if row is None:
         row = Integration(provider="ga4", display_name="Google Analytics 4")
         db.add(row)
+    elif row.encrypted_refresh_token:
+        previous_refresh_token = encryption.decrypt(row.encrypted_refresh_token)
+        if previous_refresh_token:
+            google_oauth_client.revoke_token(previous_refresh_token)
 
     row.encrypted_refresh_token = encryption.encrypt(refresh_token)
+    row.google_subject_id = userinfo.get("sub") or userinfo.get("id")
     row.google_account_email = userinfo.get("email")
     row.status = "needs_property_selection"
     row.enabled = True
@@ -215,10 +305,20 @@ def handle_callback(db: Session, code: str, raw_state: str) -> None:
     # A fresh connection must not silently keep a previous, unrelated property.
     row.ga4_account_id = None
     row.ga4_property_id = None
+    row.ga4_property_name = None
     row.site_domain = None
+    db.flush()
+    _audit(
+        db,
+        actor_user_id=actor_user_id,
+        action="integration_connected",
+        entity_id=row.id,
+        store_id=row.store_id,
+    )
     db.commit()
     db.refresh(row)
     _token_cache.pop(row.id, None)
+    clear_report_cache(row.store_id)
 
 
 def _domain_matches(domain: str, target: str) -> bool:
@@ -278,7 +378,12 @@ def list_properties(db: Session) -> list[GA4PropertyOption]:
     return options
 
 
-def select_property(db: Session, account_id: str, property_id: str) -> GA4StatusOut:
+def select_property(
+    db: Session,
+    account_id: str,
+    property_id: str,
+    actor_user_id: int | None = None,
+) -> GA4StatusOut:
     # Re-validate against a fresh live list — never trust a client-supplied
     # domain/name, only an id pair that genuinely appears in the account.
     options = list_properties(db)
@@ -296,12 +401,25 @@ def select_property(db: Session, account_id: str, property_id: str) -> GA4Status
     assert row is not None  # list_properties above already guarantees this
     row.ga4_account_id = match.account_id
     row.ga4_property_id = match.property_id
+    row.ga4_property_name = match.property_name
     row.site_domain = match.site_domain
     row.status = "connected"
     row.last_sync_at = None
     row.last_error = None
+    _audit(
+        db,
+        actor_user_id=actor_user_id,
+        action="setting_changed",
+        entity_id=row.id,
+        store_id=row.store_id,
+        metadata={
+            "account_id": match.account_id,
+            "property_id": match.property_id,
+        },
+    )
     db.commit()
     db.refresh(row)
+    clear_report_cache(row.store_id)
     return get_status(db)
 
 
@@ -314,7 +432,9 @@ def require_connected_property(db: Session) -> Integration:
     return row
 
 
-def test_connection(db: Session) -> GA4TestResult:
+def test_connection(
+    db: Session, actor_user_id: int | None = None
+) -> GA4TestResult:
     row = require_connected_property(db)
     now = _now()
     access_token = get_access_token(db, row)
@@ -325,6 +445,15 @@ def test_connection(db: Session) -> GA4TestResult:
     except GoogleApiError as exc:
         row.last_tested_at = now
         row.last_error = f"google_api_error:{exc.status_code}"
+        _audit(
+            db,
+            actor_user_id=actor_user_id,
+            action="integration_tested",
+            entity_id=row.id,
+            store_id=row.store_id,
+            result=AuditResult.FAILURE,
+            metadata={"status_code": exc.status_code},
+        )
         db.commit()
         return GA4TestResult(ok=False, status=row.status, tested_at=now, message_code="connection_failed")
 
@@ -332,11 +461,20 @@ def test_connection(db: Session) -> GA4TestResult:
     row.last_success_at = now
     row.last_sync_at = now
     row.last_error = None
+    _audit(
+        db,
+        actor_user_id=actor_user_id,
+        action="integration_tested",
+        entity_id=row.id,
+        store_id=row.store_id,
+    )
     db.commit()
     return GA4TestResult(ok=True, status=row.status, tested_at=now, message_code="connection_ok")
 
 
-def disconnect(db: Session) -> GA4StatusOut:
+def disconnect(
+    db: Session, actor_user_id: int | None = None
+) -> GA4StatusOut:
     row = _get_row(db)
     if row is None:
         return get_status(db)  # idempotent: nothing configured means already disconnected
@@ -347,13 +485,23 @@ def disconnect(db: Session) -> GA4StatusOut:
             google_oauth_client.revoke_token(refresh_token)
 
     row.encrypted_refresh_token = None
+    row.google_subject_id = None
     row.google_account_email = None
     row.ga4_account_id = None
     row.ga4_property_id = None
+    row.ga4_property_name = None
     row.site_domain = None
     row.enabled = False
     row.status = "not_connected"
     row.last_error = None
+    _audit(
+        db,
+        actor_user_id=actor_user_id,
+        action="integration_disconnected",
+        entity_id=row.id,
+        store_id=row.store_id,
+    )
     db.commit()
     _token_cache.pop(row.id, None)
+    clear_report_cache(row.store_id)
     return get_status(db)

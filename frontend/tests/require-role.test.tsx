@@ -43,6 +43,12 @@ describe('RequireRole', () => {
     expect(screen.getByText('DASHBOARD')).toBeInTheDocument();
   });
 
+  it('redirects a viewer away from admin-only pages', () => {
+    renderAt('viewer');
+    expect(screen.queryByText('ADMIN AREA')).not.toBeInTheDocument();
+    expect(screen.getByText('DASHBOARD')).toBeInTheDocument();
+  });
+
   it('redirects when there is no role at all', () => {
     renderAt(undefined);
     expect(screen.getByText('DASHBOARD')).toBeInTheDocument();

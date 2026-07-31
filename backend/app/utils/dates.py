@@ -52,7 +52,7 @@ def parse_date(raw: object) -> ParsedDate:
     if raw is None or is_empty_token(raw):
         return ParsedDate(None, False, original)
 
-    # Native datetime (e.g. from openpyxl / pandas).
+    # Native datetime (e.g. from openpyxl).
     if isinstance(raw, datetime):
         return ParsedDate(raw, _has_time(raw), original)
 

@@ -16,6 +16,7 @@ TestClient, which needed the same swap.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 from urllib.parse import urlencode
 
@@ -23,7 +24,11 @@ import httpx2 as httpx
 
 from app.core.config import settings
 
-GA4_OAUTH_SCOPE = "https://www.googleapis.com/auth/analytics.readonly"
+GA4_OAUTH_SCOPES = (
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/analytics.readonly",
+)
 
 _AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -34,6 +39,8 @@ _DATA_BASE = "https://analyticsdata.googleapis.com/v1beta"
 
 _TIMEOUT = httpx.Timeout(15.0)
 _ACCOUNT_SUMMARIES_PAGE_CAP = 10  # safety cap: at most this many pages fetched
+_MAX_RETRIES = 3
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class GoogleApiError(Exception):
@@ -67,12 +74,39 @@ def _raise_for_status(response: httpx.Response) -> None:
     raise GoogleApiError(response.status_code, payload)
 
 
+def _request(method: str, url: str, **kwargs: Any) -> httpx.Response:
+    """Bounded retry/backoff for quota throttling and transient Google errors."""
+    response: httpx.Response | None = None
+    for attempt in range(_MAX_RETRIES):
+        try:
+            with httpx.Client(timeout=_TIMEOUT) as client:
+                response = client.request(method, url, **kwargs)
+        except httpx.RequestError as exc:
+            if attempt == _MAX_RETRIES - 1:
+                raise GoogleApiError(503, {"error": "google_unavailable"}) from exc
+            time.sleep(0.25 * (2**attempt))
+            continue
+        if (
+            response.status_code not in _RETRYABLE_STATUS_CODES
+            or attempt == _MAX_RETRIES - 1
+        ):
+            _raise_for_status(response)
+            return response
+        retry_after = response.headers.get("Retry-After")
+        try:
+            delay = min(float(retry_after), 2.0) if retry_after else 0.25 * (2**attempt)
+        except ValueError:
+            delay = 0.25 * (2**attempt)
+        time.sleep(delay)
+    raise GoogleApiError(503, {"error": "google_unavailable"})
+
+
 def build_authorize_url(state: str) -> str:
     params = {
         "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
         "redirect_uri": settings.GOOGLE_OAUTH_REDIRECT_URI,
         "response_type": "code",
-        "scope": GA4_OAUTH_SCOPE,
+        "scope": " ".join(GA4_OAUTH_SCOPES),
         "access_type": "offline",
         "include_granted_scopes": "true",
         # Always show the consent screen so a refresh_token is issued even if
@@ -86,18 +120,17 @@ def build_authorize_url(state: str) -> str:
 def exchange_code(code: str) -> dict[str, Any]:
     """Authorization-code exchange. Returns Google's raw token payload
     (``access_token``, ``refresh_token``, ``expires_in``, ...)."""
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.post(
-            _TOKEN_URL,
-            data={
-                "code": code,
-                "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
-                "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
-                "redirect_uri": settings.GOOGLE_OAUTH_REDIRECT_URI,
-                "grant_type": "authorization_code",
-            },
-        )
-    _raise_for_status(response)
+    response = _request(
+        "POST",
+        _TOKEN_URL,
+        data={
+            "code": code,
+            "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
+            "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
+            "redirect_uri": settings.GOOGLE_OAUTH_REDIRECT_URI,
+            "grant_type": "authorization_code",
+        },
+    )
     return response.json()
 
 
@@ -105,17 +138,16 @@ def refresh_access_token(refresh_token: str) -> dict[str, Any]:
     """Mints a new access token from a stored refresh token. Returns
     ``access_token``/``expires_in`` (Google does not re-issue a refresh
     token here)."""
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.post(
-            _TOKEN_URL,
-            data={
-                "refresh_token": refresh_token,
-                "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
-                "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
-                "grant_type": "refresh_token",
-            },
-        )
-    _raise_for_status(response)
+    response = _request(
+        "POST",
+        _TOKEN_URL,
+        data={
+            "refresh_token": refresh_token,
+            "client_id": settings.GOOGLE_OAUTH_CLIENT_ID,
+            "client_secret": settings.GOOGLE_OAUTH_CLIENT_SECRET,
+            "grant_type": "refresh_token",
+        },
+    )
     return response.json()
 
 
@@ -130,9 +162,11 @@ def revoke_token(token: str) -> None:
 
 
 def fetch_userinfo(access_token: str) -> dict[str, Any]:
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.get(_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"})
-    _raise_for_status(response)
+    response = _request(
+        "GET",
+        _USERINFO_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
     return response.json()
 
 
@@ -142,54 +176,50 @@ def list_account_summaries(access_token: str) -> list[dict[str, Any]]:
     GA4 properties is not a realistic case for this integration)."""
     summaries: list[dict[str, Any]] = []
     page_token: str | None = None
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        for _ in range(_ACCOUNT_SUMMARIES_PAGE_CAP):
-            params: dict[str, Any] = {"pageSize": 200}
-            if page_token:
-                params["pageToken"] = page_token
-            response = client.get(
-                f"{_ADMIN_BASE}/accountSummaries",
-                params=params,
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            _raise_for_status(response)
-            body = response.json()
-            summaries.extend(body.get("accountSummaries", []))
-            page_token = body.get("nextPageToken")
-            if not page_token:
-                break
+    for _ in range(_ACCOUNT_SUMMARIES_PAGE_CAP):
+        params: dict[str, Any] = {"pageSize": 200}
+        if page_token:
+            params["pageToken"] = page_token
+        response = _request(
+            "GET",
+            f"{_ADMIN_BASE}/accountSummaries",
+            params=params,
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        body = response.json()
+        summaries.extend(body.get("accountSummaries", []))
+        page_token = body.get("nextPageToken")
+        if not page_token:
+            break
     return summaries
 
 
 def get_data_streams(access_token: str, property_id: str) -> list[dict[str, Any]]:
     """Web data streams for one property, used only to read
     ``webStreamData.defaultUri`` (the site's domain) for property matching."""
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.get(
-            f"{_ADMIN_BASE}/properties/{property_id}/dataStreams",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-    _raise_for_status(response)
+    response = _request(
+        "GET",
+        f"{_ADMIN_BASE}/properties/{property_id}/dataStreams",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
     return response.json().get("dataStreams", [])
 
 
 def run_report(access_token: str, property_id: str, body: dict[str, Any]) -> dict[str, Any]:
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.post(
-            f"{_DATA_BASE}/properties/{property_id}:runReport",
-            json=body,
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-    _raise_for_status(response)
+    response = _request(
+        "POST",
+        f"{_DATA_BASE}/properties/{property_id}:runReport",
+        json=body,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
     return response.json()
 
 
 def run_realtime_report(access_token: str, property_id: str, body: dict[str, Any]) -> dict[str, Any]:
-    with httpx.Client(timeout=_TIMEOUT) as client:
-        response = client.post(
-            f"{_DATA_BASE}/properties/{property_id}:runRealtimeReport",
-            json=body,
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-    _raise_for_status(response)
+    response = _request(
+        "POST",
+        f"{_DATA_BASE}/properties/{property_id}:runRealtimeReport",
+        json=body,
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
     return response.json()
