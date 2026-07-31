@@ -337,3 +337,43 @@ def test_ga4_status_is_store_scoped_and_cross_org_swap_is_denied(isolated_client
         headers=swapped,
     )
     assert denied.status_code == 404
+
+
+def test_integrations_list_and_custom_integrations_are_store_scoped(isolated_client):
+    client = isolated_client
+    ids = client.ids
+
+    list_a = client.get("/api/integrations", headers=_headers(ids, "store_a"))
+    list_b = client.get("/api/integrations", headers=_headers(ids, "store_b"))
+    assert list_a.status_code == list_b.status_code == 200
+    # Both stores' GA4 rows come from the fixture's per-store Integration
+    # rows, not a shared/global catalog entry.
+    assert next(r for r in list_a.json()["data"] if r["provider"] == "ga4")["status"] == "connected"
+    assert next(r for r in list_b.json()["data"] if r["provider"] == "ga4")["status"] == "connected"
+
+    created = client.post(
+        "/api/integrations/custom",
+        headers=_headers(ids, "store_a"),
+        json={
+            "display_name": "Store A Only API",
+            "base_url": "https://api.example.com",
+            "auth_type": "none",
+        },
+    )
+    assert created.status_code == 200, created.text
+    provider = created.json()["data"]["provider"]
+
+    # A custom integration connected while scoped to store A must not appear
+    # in store B's catalog — connecting something in one store must not leak
+    # into another store on the same organization.
+    list_b_after = client.get("/api/integrations", headers=_headers(ids, "store_b"))
+    assert all(row["provider"] != provider for row in list_b_after.json()["data"])
+    assert client.get(
+        f"/api/integrations/{provider}", headers=_headers(ids, "store_b")
+    ).status_code == 404
+
+    list_a_after = client.get("/api/integrations", headers=_headers(ids, "store_a"))
+    assert any(row["provider"] == provider for row in list_a_after.json()["data"])
+    assert client.get(
+        f"/api/integrations/{provider}", headers=_headers(ids, "store_a")
+    ).status_code == 200

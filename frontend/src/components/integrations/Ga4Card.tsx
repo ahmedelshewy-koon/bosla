@@ -120,6 +120,8 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
       ]
     : [];
 
+  const hasConnection = status.status !== 'not_connected';
+
   return (
     <IntegrationCardShell
       icon={<BarChart3 className="h-5 w-5" />}
@@ -129,6 +131,12 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
       statusLabel={t(`domain:integrationStatus.${status.status}`)}
       statusClassName={STATUS_STYLES[status.status] ?? STATUS_STYLES.not_connected}
       rows={rows}
+      onDelete={isAdmin && hasConnection && !disconnect.isPending ? () => {
+        if (window.confirm(t('pages:integrations.ga4.disconnectConfirm'))) {
+          disconnect.mutate();
+        }
+      } : undefined}
+      deleteLabel={t('pages:integrations.actions.disconnect')}
       footer={
         isAdmin ? (
           <>
@@ -151,9 +159,6 @@ export function Ga4Card({ status, isAdmin }: { status: Ga4Status; isAdmin: boole
                 </button>
                 <button className="btn-outline text-xs" disabled={test.isPending} onClick={() => test.mutate()}>
                   {test.isPending ? t('common:states.loading') : t('pages:integrations.actions.test')}
-                </button>
-                <button className="btn-outline text-xs text-danger" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
-                  {disconnect.isPending ? t('common:states.loading') : t('pages:integrations.actions.disconnect')}
                 </button>
               </>
             )}

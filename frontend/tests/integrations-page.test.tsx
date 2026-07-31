@@ -50,13 +50,6 @@ const GSC_ROW: IntegrationRow = {
   description: null, base_url: null, auth_type: null, auth_header: null, has_secret: false, preset: null,
   enabled: false, account_identifier: null, last_tested_at: null, last_success_at: null, last_error: null, updated_at: null,
 };
-const WHATSAPP_ROW: IntegrationRow = {
-  provider: 'whatsapp', display_name: 'WhatsApp Business Cloud API',
-  category: 'messaging', implemented: false, custom: false, status: 'coming_soon',
-  description: null, base_url: null, auth_type: null, auth_header: null, has_secret: false, preset: null,
-  enabled: false, account_identifier: null, last_tested_at: null, last_success_at: null, last_error: null, updated_at: null,
-};
-
 const GA4_NOT_CONNECTED: Ga4Status = {
   provider: 'ga4', status: 'not_connected', enabled: false, google_subject_id: null,
   google_account_email: null, ga4_account_id: null, ga4_property_id: null,
@@ -97,7 +90,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   setLanguage('en');
   useAuthStore.setState({ accessToken: null, user: null, status: 'anonymous' });
-  listMock.mockResolvedValue([GSC_ROW, WHATSAPP_ROW]);
+  listMock.mockResolvedValue([]);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   // Plain writable stand-in — jsdom's real Location throws on href assignment.
   Object.defineProperty(window, 'location', { writable: true, value: { href: '' } });
 });
@@ -117,13 +111,15 @@ describe('IntegrationsPage — rendering & loading/error states', () => {
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
-  it('renders the popular integration catalog for GSC/WhatsApp', async () => {
+  it('shows only Your connections — no catalog of unimplemented providers', async () => {
     signInAs(VIEWER);
     ga4StatusMock.mockResolvedValue(GA4_NOT_CONNECTED);
     renderPage();
-    expect(await screen.findByText('Google Search Console')).toBeInTheDocument();
-    expect(screen.getByText('WhatsApp Business Cloud API')).toBeInTheDocument();
-    expect(screen.getAllByText('Admin access required')).toHaveLength(2);
+    expect(await screen.findByText('Google Analytics 4')).toBeInTheDocument();
+    expect(screen.getByText('Your connections')).toBeInTheDocument();
+    expect(screen.queryByText('Google Search Console')).not.toBeInTheDocument();
+    expect(screen.queryByText('WhatsApp Business Cloud API')).not.toBeInTheDocument();
+    expect(screen.queryByText('Popular integrations')).not.toBeInTheDocument();
   });
 
   it('lets an admin add a custom REST API connection', async () => {
@@ -369,7 +365,7 @@ describe('IntegrationsPage — Arabic / RTL', () => {
     await screen.findByText('Google Analytics 4');
     expect(screen.getByText('التكاملات')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ربط حساب Google' })).toBeInTheDocument();
-    expect(screen.getAllByText('إعداد الربط')).toHaveLength(2);
+    expect(screen.getByText('اتصالاتك')).toBeInTheDocument();
     expect(document.documentElement.dir).toBe('rtl');
   });
 });

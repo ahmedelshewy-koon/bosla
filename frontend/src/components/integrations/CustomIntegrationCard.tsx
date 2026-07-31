@@ -32,9 +32,23 @@ export function CustomIntegrationCard({
             </p>
           </div>
         </div>
-        <span className="badge bg-success/10 text-success">
-          {t('pages:integrations.custom.configured')}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              aria-label={t('common:actions.delete')}
+              title={t('common:actions.delete')}
+              disabled={deleting}
+              onClick={onDelete}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <span className="badge bg-success/10 text-success">
+            {t('pages:integrations.custom.configured')}
+          </span>
+        </div>
       </div>
 
       {row.description && <p className="text-sm text-text-muted">{row.description}</p>}
@@ -56,15 +70,6 @@ export function CustomIntegrationCard({
           <button type="button" className="btn-outline px-3 py-1.5 text-xs" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
             {t('common:actions.edit')}
-          </button>
-          <button
-            type="button"
-            className="btn-outline px-3 py-1.5 text-xs text-danger"
-            disabled={deleting}
-            onClick={onDelete}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t('common:actions.delete')}
           </button>
         </div>
       )}

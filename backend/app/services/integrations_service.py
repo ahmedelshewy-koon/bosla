@@ -32,26 +32,11 @@ from app.schemas.integrations import (
 from app.services import custom_api_client
 
 # Fixed display order; also the source of truth for which providers exist.
+# Only real, implemented providers belong here — this is not a marketing
+# catalog of "coming soon" placeholders. Anything else is added by the
+# tenant as a custom API connection (see create_custom_integration below).
 PROVIDER_CATALOG: dict[str, dict[str, object]] = {
     "ga4": {"category": "analytics", "implemented": True, "display_name": "Google Analytics 4"},
-    "google_search_console": {
-        "category": "analytics", "implemented": False, "display_name": "Google Search Console",
-    },
-    "whatsapp": {
-        "category": "messaging", "implemented": False, "display_name": "WhatsApp Business Cloud API",
-    },
-    "shopify": {"category": "ecommerce", "implemented": False, "display_name": "Shopify"},
-    "woocommerce": {"category": "ecommerce", "implemented": False, "display_name": "WooCommerce"},
-    "salla": {"category": "ecommerce", "implemented": False, "display_name": "Salla"},
-    "zid": {"category": "ecommerce", "implemented": False, "display_name": "Zid"},
-    "stripe": {"category": "payments", "implemented": False, "display_name": "Stripe"},
-    "slack": {"category": "messaging", "implemented": False, "display_name": "Slack"},
-    "google_sheets": {
-        "category": "productivity", "implemented": False, "display_name": "Google Sheets",
-    },
-    "meta_ads": {"category": "marketing", "implemented": False, "display_name": "Meta Ads"},
-    "tiktok_ads": {"category": "marketing", "implemented": False, "display_name": "TikTok Ads"},
-    "webhook": {"category": "developer", "implemented": False, "display_name": "Webhook / REST API"},
 }
 
 CUSTOM_PROVIDER_PREFIX = "custom_"

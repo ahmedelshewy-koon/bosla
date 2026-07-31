@@ -1,3 +1,5 @@
+import { Trash2 } from 'lucide-react';
+
 import { cn } from '@/lib/utils';
 
 /** Shared visual shell for an integration card — icon, name/description,
@@ -14,6 +16,8 @@ export function IntegrationCardShell({
   rows,
   footer,
   children,
+  onDelete,
+  deleteLabel,
 }: {
   icon: React.ReactNode;
   name: string;
@@ -24,6 +28,8 @@ export function IntegrationCardShell({
   rows?: { label: string; value: string }[];
   footer?: React.ReactNode;
   children?: React.ReactNode;
+  onDelete?: () => void;
+  deleteLabel?: string;
 }) {
   return (
     <div className="card flex h-full flex-col gap-4 p-5">
@@ -40,7 +46,20 @@ export function IntegrationCardShell({
             <p className="text-xs text-text-muted">{category}</p>
           </div>
         </div>
-        <span className={cn('badge shrink-0', statusClassName)}>{statusLabel}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={deleteLabel}
+              title={deleteLabel}
+              onClick={onDelete}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <span className={cn('badge shrink-0', statusClassName)}>{statusLabel}</span>
+        </div>
       </div>
 
       <p className="text-sm text-text-muted">{description}</p>

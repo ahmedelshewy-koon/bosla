@@ -184,12 +184,7 @@
     "addCustom": "Add API connection",
     "connectedTitle": "Your connections",
     "connectedSubtitle": "Integrations you configured and can manage here.",
-    "catalogTitle": "Popular integrations",
-    "catalogSubtitle": "Start with a ready template, then enter your account details.",
-    "searchPlaceholder": "Search integrations...",
-    "allCategories": "All",
-    "noResults": "No integrations match your search.",
-    "stats": { "connected": "Configured", "available": "Available", "custom": "Custom APIs" },
+    "stats": { "connected": "Configured", "custom": "Custom APIs" },
     "categories": {
       "analytics": "Analytics",
       "ecommerce": "Ecommerce",
@@ -207,9 +202,7 @@
     "lastError": "Last error",
     "actions": {
       "test": "Test configuration",
-      "disconnect": "Disconnect",
-      "configure": "Configure",
-      "adminOnly": "Admin access required"
+      "disconnect": "Disconnect"
     },
     "custom": {
       "addTitle": "Add API connection",
@@ -255,54 +248,6 @@
       "ga4": {
         "name": "Google Analytics 4",
         "description": "Reads analytics data from the Ish7an store's website via Google's API — Bawsala does not track itself."
-      },
-      "google_search_console": {
-        "name": "Google Search Console",
-        "description": "Search performance and indexing insights for the public site."
-      },
-      "whatsapp": {
-        "name": "WhatsApp Business Cloud API",
-        "description": "Send order and support messages to customers over WhatsApp."
-      },
-      "shopify": {
-        "name": "Shopify",
-        "description": "Sync orders, customers, and products from Shopify."
-      },
-      "woocommerce": {
-        "name": "WooCommerce",
-        "description": "Connect a WordPress store and import sales and products."
-      },
-      "salla": {
-        "name": "Salla",
-        "description": "Connect store, order, and customer data through the Salla API."
-      },
-      "zid": {
-        "name": "Zid",
-        "description": "Sync orders, products, and customers from Zid."
-      },
-      "stripe": {
-        "name": "Stripe",
-        "description": "Retrieve payments, transactions, and refund statuses."
-      },
-      "slack": {
-        "name": "Slack",
-        "description": "Send alerts and reports to your team channels."
-      },
-      "google_sheets": {
-        "name": "Google Sheets",
-        "description": "Read spreadsheet data or send reports to a sheet."
-      },
-      "meta_ads": {
-        "name": "Meta Ads",
-        "description": "Connect Facebook and Instagram campaign performance."
-      },
-      "tiktok_ads": {
-        "name": "TikTok Ads",
-        "description": "Track TikTok campaign performance and conversions."
-      },
-      "webhook": {
-        "name": "Webhook / REST API",
-        "description": "Connect any external system using a custom API URL."
       }
     },
     "ga4": {
@@ -312,6 +257,7 @@
       "connectError": "Could not connect the Google account.",
       "propertySelectedSuccess": "GA4 property selected. Site Analytics is now ready.",
       "disconnectedSuccess": "Google Analytics 4 disconnected.",
+      "disconnectConfirm": "Disconnect Google Analytics 4? You'll need to reconnect and select a property again.",
       "selectPropertyHint": "Choose the GA4 property for ish7an.kounworld.com — the suggested match is highlighted.",
       "noProperties": "No GA4 properties were found on this Google account.",
       "suggested": "Suggested",

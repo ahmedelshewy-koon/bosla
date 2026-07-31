@@ -306,12 +306,7 @@
     "addCustom": "إضافة ربط API",
     "connectedTitle": "اتصالاتك",
     "connectedSubtitle": "التكاملات التي أعددتها ويمكنك إدارتها من هنا.",
-    "catalogTitle": "تكاملات شائعة",
-    "catalogSubtitle": "ابدأ بقالب جاهز ثم أدخل بيانات حسابك.",
-    "searchPlaceholder": "ابحث عن تكامل...",
-    "allCategories": "الكل",
-    "noResults": "لا توجد تكاملات مطابقة للبحث.",
-    "stats": { "connected": "اتصال مُعد", "available": "تكامل متاح", "custom": "API مخصص" },
+    "stats": { "connected": "اتصال مُعد", "custom": "API مخصص" },
     "categories": {
       "analytics": "تحليلات",
       "ecommerce": "متاجر إلكترونية",
@@ -329,9 +324,7 @@
     "lastError": "آخر خطأ",
     "actions": {
       "test": "اختبار الإعداد",
-      "disconnect": "فصل التكامل",
-      "configure": "إعداد الربط",
-      "adminOnly": "يتطلب صلاحية مدير"
+      "disconnect": "فصل التكامل"
     },
     "custom": {
       "addTitle": "إضافة ربط API",
@@ -377,54 +370,6 @@
       "ga4": {
         "name": "Google Analytics 4",
         "description": "يقرأ بيانات التحليلات من موقع متجر Ish7an عبر واجهة Google — بوصلة لا تتتبع نفسها."
-      },
-      "google_search_console": {
-        "name": "Google Search Console",
-        "description": "بيانات أداء البحث والفهرسة للموقع العام."
-      },
-      "whatsapp": {
-        "name": "WhatsApp Business Cloud API",
-        "description": "إرسال رسائل الطلبات والدعم للعملاء عبر واتساب."
-      },
-      "shopify": {
-        "name": "Shopify",
-        "description": "مزامنة الطلبات والعملاء والمنتجات من متجر Shopify."
-      },
-      "woocommerce": {
-        "name": "WooCommerce",
-        "description": "ربط متجر WordPress واستيراد بيانات المبيعات والمنتجات."
-      },
-      "salla": {
-        "name": "سلة",
-        "description": "ربط بيانات متجر سلة والطلبات والعملاء عبر API."
-      },
-      "zid": {
-        "name": "زد",
-        "description": "مزامنة الطلبات والمنتجات والعملاء من متجر زد."
-      },
-      "stripe": {
-        "name": "Stripe",
-        "description": "جلب المدفوعات والمعاملات وحالات الاسترداد."
-      },
-      "slack": {
-        "name": "Slack",
-        "description": "إرسال التنبيهات والتقارير إلى قنوات فريقك."
-      },
-      "google_sheets": {
-        "name": "Google Sheets",
-        "description": "قراءة البيانات من الجداول أو إرسال التقارير إليها."
-      },
-      "meta_ads": {
-        "name": "Meta Ads",
-        "description": "ربط أداء حملات Facebook وInstagram الإعلانية."
-      },
-      "tiktok_ads": {
-        "name": "TikTok Ads",
-        "description": "متابعة أداء حملات TikTok والتحويلات الإعلانية."
-      },
-      "webhook": {
-        "name": "Webhook / REST API",
-        "description": "اربط أي نظام خارجي باستخدام رابط API مخصص."
       }
     },
     "ga4": {
@@ -434,6 +379,7 @@
       "connectError": "تعذر ربط حساب Google.",
       "propertySelectedSuccess": "تم اختيار خاصية GA4. تحليلات الموقع جاهزة الآن.",
       "disconnectedSuccess": "تم فصل Google Analytics 4.",
+      "disconnectConfirm": "هل تريد مسح تكامل Google Analytics 4؟ هتحتاج تعيد الربط واختيار الخاصية (Property) من جديد.",
       "selectPropertyHint": "اختر خاصية GA4 الخاصة بـ ish7an.kounworld.com — الخيار المقترح مُميّز.",
       "noProperties": "لم يتم العثور على أي خاصية GA4 في حساب Google هذا.",
       "suggested": "مقترح",
